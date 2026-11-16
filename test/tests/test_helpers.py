@@ -1,5 +1,5 @@
 from unittest import TestCase
-from helpers import conv_time, consteq, aead_encrypt, aead_decrypt
+from helpers import conv_time, consteq, aead_encrypt, aead_decrypt, format_btc
 
 class HelpersTest(TestCase):
     def test_consteq(self):
@@ -65,3 +65,18 @@ class HelpersTest(TestCase):
         # Test day after USA DST end on November 2nd 2026
         for hour in range(24):
             self.assertEqual(conv_time(1793577600 + hour * 3600), (2026, 11, 2, hour, 0, 0, 0, 306))
+
+    def test_format_btc(self):
+        """Every satoshi is shown, also where single-precision floats round"""
+        for sat, text in [
+            (0, "0.00000000"),
+            (1, "0.00000001"),
+            (99999999, "0.99999999"),
+            (100000000, "1.00000000"),
+            (6899999716, "68.99999716"),
+            (8999999858, "89.99999858"),
+            (2100000000000000, "21000000.00000000"),
+            (2099999999999999, "20999999.99999999"),
+            (-142, "-0.00000142"),
+        ]:
+            self.assertEqual(format_btc(sat), text)
