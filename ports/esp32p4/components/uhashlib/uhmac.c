@@ -13,6 +13,7 @@
 
 #include <assert.h>
 #include <string.h>
+#include "bufstr.h"
 #include "py/obj.h"
 #include "py/runtime.h"
 #include "py/builtin.h"
@@ -50,10 +51,11 @@ static mp_obj_t hmac_HMAC_make_new_helper(const mp_obj_type_t *type, size_t n_ar
     mp_buffer_info_t digestmodbuf;
     mp_get_buffer_raise(args[ARG_digestmod].u_obj, &digestmodbuf, MP_BUFFER_READ);
     size_t digestmod = 0;
-    // only sha256 or sha512 are supported
-    if(strcmp(digestmodbuf.buf, "sha256") == 0){
+    // only sha256 or sha512 are supported (digestmodbuf is not
+    // NUL-terminated: compare by length, see bufstr.h)
+    if(bufstr_eq((const uint8_t*)digestmodbuf.buf, digestmodbuf.len, "sha256")){
         digestmod = DIGEST_HMAC_SHA256;
-    }else if(strcmp(digestmodbuf.buf, "sha512") == 0){
+    }else if(bufstr_eq((const uint8_t*)digestmodbuf.buf, digestmodbuf.len, "sha512")){
         digestmod = DIGEST_HMAC_SHA512;
     }else{
         mp_raise_ValueError(MP_ERROR_TEXT("Unsupported hash type"));
