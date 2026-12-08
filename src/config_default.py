@@ -19,7 +19,15 @@ if simulator:
         pass
 
 else:
-    storage_root = ""
+    # Board-identity seam, same as platform.py: the tab5board module exists
+    # only in M5Stack Tab5 builds. The standalone Tab5 port kept app state
+    # under /fs; every other on-device target uses the root of its single
+    # internal filesystem (Waveshare convention).
+    try:
+        import tab5board
+        storage_root = "/fs"
+    except ImportError:
+        storage_root = ""
 
 # pin that triggers QR code
 # if command mode failed
