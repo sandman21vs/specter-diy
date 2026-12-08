@@ -611,7 +611,118 @@ def _esp32_battery_status():
     return level, None
 
 
+# --- Tab5 power hardware: INA226 fuel gauge + PI4IOE2 expander ------------
+# Ported from the standalone Tab5 port's platform layer (platform_tab5.py
+# power section), adapted to the tab5board I2C API (i2c_read/i2c_write use the
+# same register-pointer shape as SOURCE's udisplay.i2c_read/write). Reachable
+# only on Tab5 builds via the _tab5 seam; the Waveshare ADC path above and all
+# non-Tab5 branches are untouched.
+
+INA226_ADDR = 0x41
+INA226_BUS_V_REG = 0x02
+# A real 2S pack sits in this window; with no battery the bus node floats
+# outside it (and can also jump sample-to-sample), so hide the indicator when a
+# reading is out of range or unstable (see _tab5_battery_status).
+BAT_BUS_MIN_MV = 5500
+BAT_BUS_MAX_MV = 9000
+# A real 2S pack changes slowly; with no battery the bus node floats and jumps
+# sample-to-sample (the level would flicker 100%/0%). Hide the indicator when
+# consecutive readings differ by more than this.
+BAT_BUS_STABILITY_MV = 300
+# Last accepted bus voltage, for the no-battery stability check.
+_last_bus_mv = None
+PIOE2_ADDR = 0x44
+# PI4IOE5V6408 register map (M5 Tab5 BSP).
+PIOE2_CHIP_RESET_REG = 0x01
+PIOE2_IO_DIR_REG = 0x03
+PIOE2_OUT_SET_REG = 0x05
+PIOE2_IN_REG = 0x06
+PIOE2_OUT_H_IM_REG = 0x07
+PIOE2_IN_DEF_STA_REG = 0x09
+PIOE2_PULL_EN_REG = 0x0B
+PIOE2_PULL_SEL_REG = 0x0D
+PIOE2_INT_MASK_REG = 0x11
+
+
+def pi4ioe2_init(write, read):
+    """Configure the PI4IOE5V6408-2 expander (0x44) per the M5 Tab5 BSP.
+
+    P6 (CHG_STAT) becomes an input with pull-up and default-high; the
+    charger enable (P7 CHG_EN) and USB 5 V rail (P3) are driven high so the
+    IP2326 charges as soon as USB power is present. P0 (WLAN_PWR_EN) stays
+    low: that P0-low IS the boot-time C6 radio cut (re-asserted with a
+    read-back confirmation by tab5board.radio_off() at import -- this port has
+    no wlan module; the BSP C function is the standalone port's wlan.disable()
+    equivalent).
+    """
+    write(PIOE2_ADDR, PIOE2_CHIP_RESET_REG, bytes((0xFF,)))
+    read(PIOE2_ADDR, PIOE2_CHIP_RESET_REG, 1)
+    write(PIOE2_ADDR, PIOE2_IO_DIR_REG, bytes((0b10111001,)))
+    write(PIOE2_ADDR, PIOE2_OUT_H_IM_REG, bytes((0b00000110,)))
+    write(PIOE2_ADDR, PIOE2_PULL_SEL_REG, bytes((0b10111001,)))
+    write(PIOE2_ADDR, PIOE2_PULL_EN_REG, bytes((0b11111001,)))
+    write(PIOE2_ADDR, PIOE2_IN_DEF_STA_REG, bytes((0b01000000,)))
+    write(PIOE2_ADDR, PIOE2_INT_MASK_REG, bytes((0b10111111,)))
+    write(PIOE2_ADDR, PIOE2_OUT_SET_REG, bytes((0b10001000,)))
+
+
+def battery_status_from(read):
+    """Map raw I2C reads to (level 0-100, charging).
+
+    read(addr, reg, n) -> bytes. The pack is 2S (NP-F550): the INA226 bus
+    voltage is halved per cell, then mapped 3.30-4.15 V/cell -> 0-100 %.
+    Charging is read from the IP2326 charge-status output on PI4IOE2 P6
+    (BAT_STAT): high during constant-current charging, low while trickle,
+    full, or running on battery. Using the charger's own status avoids the
+    INA226 shunt, whose current flows in both directions and would read
+    "charging" while the device discharges.
+    """
+    v = read(INA226_ADDR, INA226_BUS_V_REG, 2)
+    bus_mv = ((v[0] << 8 | v[1]) * 5) // 4  # INA226: raw * 1.25 mV
+    cell_mv = bus_mv // 2
+    level = (cell_mv - 3300) * 100 // (4150 - 3300)
+    if level < 0:
+        level = 0
+    elif level > 100:
+        level = 100
+    inp = read(PIOE2_ADDR, PIOE2_IN_REG, 1)[0]
+    charging = bool((inp >> 6) & 1)  # P6: IP2326 BAT_STAT, high in CC
+    return (level, charging)
+
+
+def _tab5_battery_status(read=None):
+    """Return (level, charging), or (None, None) to hide the indicator.
+
+    read(addr, reg, n) -> bytes; defaults to the tab5board I2C helper (the
+    _tab5 seam guarantees the module exists when this is dispatched). Besides
+    the bus/device error case, the indicator is hidden when the bus voltage is
+    outside the valid 2S window (BAT_BUS_MIN_MV..BAT_BUS_MAX_MV) or jumps more
+    than BAT_BUS_STABILITY_MV between samples: either means the pack node is
+    floating, i.e. no battery is installed (a real pack stays in range and
+    changes slowly, so neither fires for a seated battery).
+    """
+    global _last_bus_mv
+    if read is None:
+        read = tab5board.i2c_read
+    try:
+        v = read(INA226_ADDR, INA226_BUS_V_REG, 2)
+        bus_mv = ((v[0] << 8 | v[1]) * 5) // 4
+    except (OSError, ValueError):
+        return (None, None)  # bus/device error: hide the indicator
+    in_range = BAT_BUS_MIN_MV <= bus_mv <= BAT_BUS_MAX_MV
+    stable = _last_bus_mv is None or abs(bus_mv - _last_bus_mv) <= BAT_BUS_STABILITY_MV
+    _last_bus_mv = bus_mv
+    if not (in_range and stable):
+        return (None, None)  # no battery: out-of-range or floating bus
+    try:
+        return battery_status_from(read)
+    except (OSError, ValueError):
+        return (None, None)  # bus/device error: hide the indicator
+
+
 def get_battery_status():
+    if _tab5:
+        return _tab5_battery_status()
     if esp32:
         return _esp32_battery_status()
     # simulator or no i2c
@@ -638,3 +749,24 @@ def get_battery_status():
     except Exception as e:
         print(e)
         return None, None
+
+
+# Configure the Tab5 IO expander at import time -- the standalone port ran
+# pi4ioe2_init at import in platform_tab5.py, same timing here. The tab5board
+# module owns the I2C0 bus (auto-initialized on first access, shared with the
+# BSP display init), so the _tab5 seam is the availability probe: the unix
+# harness and non-Tab5 boards never reach this. The final OUT_SET write drives
+# P0 (WLAN_PWR_EN) low -- that P0-low IS the boot-time radio cut.
+# tab5board.radio_off() re-asserts P0 with a read-back confirmation, mirroring
+# the standalone port's main.py calling wlan.disable() at boot for latch
+# certainty (this port has no wlan module; the BSP C function is its direct
+# equivalent). A bus error must not prevent the app from starting.
+if _tab5:
+    try:
+        pi4ioe2_init(tab5board.i2c_write, tab5board.i2c_read)
+    except OSError as e:
+        print("pi4ioe2: init failed: %s" % e)
+    try:
+        tab5board.radio_off()
+    except OSError as e:
+        print("pi4ioe2: radio cut failed: %s" % e)

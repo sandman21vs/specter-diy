@@ -11,3 +11,4 @@ from .test_base64_stream import *
 from .test_wallet_loads import *
 from .test_low_fixes import *
 from .test_qr_hardening import *
+from .test_battery import *
