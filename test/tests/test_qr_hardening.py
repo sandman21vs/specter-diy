@@ -199,3 +199,67 @@ class TestQrBcur2ForgedHeader(TestCase):
             self.assertFalse(host.scanning)
         finally:
             _cleanup(host.path)
+
+
+class TestQrBcur2PayloadCap(TestCase):
+    """process_bcur2 must reject a forged oversized payload_len claim before
+    the decoder combines: the UR header's payload_len is untrusted, and
+    _reduce/_combine allocate bytearray(payload_len) from it (SOURCE's
+    MAX_BCUR2_PAYLOAD cap, October 2026 input-cap hardening)."""
+
+    DIR = "testdir/qr_bcur2_cap"
+
+    def setUp(self):
+        self.host = _new_host(self.DIR)
+
+    def tearDown(self):
+        _cleanup(self.DIR)
+
+    def _forged_frame(self, payload_len):
+        # A real-shaped bcur2 frame: HRP + bytewords-encoded CBOR header
+        # claiming payload_len bytes (crafting pattern from SOURCE's
+        # test_bcur2_cap.test_header_seq_len_capped_before_fragment_choice).
+        # The frame carries no payload data -- only the forged claim matters.
+        from microur.util import bytewords
+        from microur.util.ur import write_header
+
+        header = BytesIO()
+        n = write_header(1, 2, 100, 0, payload_len, header)
+        frame = BytesIO()
+        frame.write(b"ur:crypto-psbt/1-2/")
+        header.seek(0)
+        bytewords.stream_encode(header, n, frame)
+        return frame.getvalue()
+
+    def test_cap_constant(self):
+        from hosts.qr import MAX_BCUR2_PAYLOAD
+        self.assertEqual(MAX_BCUR2_PAYLOAD, 8 * 1024 * 1024)
+
+    def test_oversized_claim_rejected(self):
+        from hosts.qr import MAX_BCUR2_PAYLOAD
+        host = self.host
+        host.decoder = FileURDecoder(host.path)
+        # frame 1: the forged header is parsed and payload_len latched; the
+        # frame itself is accepted (the claim only bites at combine time)
+        self.assertFalse(
+            host.process_bcur2(BytesIO(self._forged_frame(MAX_BCUR2_PAYLOAD + 1)))
+        )
+        self.assertEqual(host.decoder.payload_len, MAX_BCUR2_PAYLOAD + 1)
+        # frame 2: the next frame must be rejected before the decoder
+        # combines -- SOURCE raises HostError("QR payload too large")
+        try:
+            host.process_bcur2(BytesIO(self._forged_frame(MAX_BCUR2_PAYLOAD + 1)))
+            self.fail("oversized payload_len claim was not rejected")
+        except HostError as e:
+            self.assertEqual(str(e), "QR payload too large")
+        self.assertFalse(host.scanning)
+
+    def test_within_cap_claim_not_rejected(self):
+        # negative control: a within-cap claim passes the guard -- the
+        # repeated frame is re-accepted, not rejected as oversized
+        host = self.host
+        host.decoder = FileURDecoder(host.path)
+        frame = self._forged_frame(1000)
+        self.assertFalse(host.process_bcur2(BytesIO(frame)))
+        self.assertFalse(host.process_bcur2(BytesIO(frame)))
+        self.assertTrue(host.scanning)

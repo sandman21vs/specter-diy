@@ -34,6 +34,11 @@ MAX_PARTS = 10000
 # with a part index >= 1000 ("p1000of...", 11 chars) lost its delimiter and
 # was mistaken for a complete single code, truncating legitimate streams.
 MAX_PART_TOKEN_LEN = 1 + 2 * len(str(MAX_PARTS)) + 2
+# Reassembled ur:crypto-psbt (bcur2) payload: the decoder allocates
+# bytearray(payload_len) when combining (_reduce/_combine), and payload_len
+# comes from the attacker's header — an untrusted claim must not drive
+# unbounded decoder allocation. Real PSBTs are well below 8 MB.
+MAX_BCUR2_PAYLOAD = 8 * 1024 * 1024
 
 # Consts for identified model
 MODEL_UNKNOWN = 0
@@ -945,6 +950,12 @@ class QRHost(Host):
 
     def process_bcur2(self, f):
         gc.collect()
+        # payload_len is parsed from the (untrusted) part header on the first
+        # frame; reject oversized claims before any parts are combined —
+        # the decoder allocates bytearray(payload_len) when it combines.
+        if self.decoder.payload_len and self.decoder.payload_len > MAX_BCUR2_PAYLOAD:
+            self.stop_scanning()
+            raise HostError("QR payload too large")
         try:
             complete = self.decoder.read_part(f)
         except (ValueError, AssertionError):
