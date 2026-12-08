@@ -177,6 +177,10 @@ elif esp32:
     # A placa tem um unico sistema de arquivos interno montado em "/". Os dois
     # caminhos que o app espera viram diretorios dentro dele, preservando a
     # separacao logica que o F469 tinha entre flash interna e QSPI.
+    # On a freshly formatted volume the storage root itself may not exist yet
+    # (Tab5 keeps app state under /fs and maybe_mkdir is not recursive), so
+    # create it first; for an empty root this is a harmless swallowed failure.
+    maybe_mkdir(config.storage_root)
     maybe_mkdir(fpath("/flash"))
     maybe_mkdir(fpath("/qspi"))
     if _tab5:
