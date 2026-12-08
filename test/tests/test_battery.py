@@ -181,16 +181,22 @@ class TestGetBatteryStatus(unittest.TestCase):
         self.assertEqual(get_battery_status(), (None, None))
 
 
-# SOURCE's TestBatteryWidget is NOT ported: it asserts a numeric pct label
-# (b.pct.get_text()) that this port's LVGL9 Battery widget does not have --
-# adding the label is layout-phase work (SOURCE ran LVGL6 styles). The
-# (level, charging) contract the widget consumes is covered above (every
-# math/stability test unpacks the 2-tuple) and matches gui/async_gui.py's
-# `level, charging = self.battery_callback()` -> Battery.VALUE/CHARGING.
+# SOURCE's TestBatteryWidget is NOT ported: it drives a live LVGL widget and
+# this unix suite has no display init -- LVGL screen instantiation blocks
+# headless (see the notes in test_keystore_hardening.py). The numeric pct
+# label it asserts (b.pct.get_text()) now exists in gui/components/battery.py
+# (ported from SOURCE in the Phase 3d layout work, LVGL9 idioms), so its
+# verification is on-device/visual. The (level, charging) contract the widget
+# consumes is covered above (every math/stability test unpacks the 2-tuple)
+# and matches gui/async_gui.py's `level, charging = self.battery_callback()`
+# -> Battery.VALUE/CHARGING.
 #
 # On-device verification instead of the widget tests:
 #   - battery icon shows a level consistent with the seated 2S pack
 #     (~6624 mV bus -> ~3312 mV/cell -> low double-digit %), and the charge
 #     bolt appears only while charging;
+#   - the numeric percentage (e.g. "38%") shows to the left of the battery
+#     glyph, tracks the level, is hidden together with the widget when no
+#     battery is seated, and the bolt never covers the number;
 #   - booting without the pack hides the indicator (bus out of the 2S window);
 #   - tab5board.i2c_read(0x44, 0x06, 1) bit6 tracks the charger status.
