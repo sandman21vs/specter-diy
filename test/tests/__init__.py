@@ -6,3 +6,5 @@ from .test_compatibility import *
 from .test_helpers import *
 from .test_securechannel import *
 from .test_unlock_hosts import *
+from .test_base64_stream import *
+from .test_wallet_loads import *

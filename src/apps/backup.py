@@ -6,6 +6,7 @@ from app import BaseApp, AppError
 from embit import bip39
 from gui.screens import Prompt
 from gui.components.mnemonic import MnemonicTable
+from io import BytesIO
 import lvgl as lv
 
 # Should be called App if you use a single file
@@ -29,5 +30,12 @@ class App(BaseApp):
         table.set_mnemonic(mnemonic)
         confirm = await show_fn(scr)
         if confirm:
-            self.keystore.set_mnemonic(mnemonic)
+            # Route through the root set_mnemonic flow (Specter.set_mnemonic,
+            # like apps/bip85.py): it calls keystore.set_mnemonic AND
+            # init_apps(), so the apps (wallets) re-initialize under the new
+            # key's fingerprint dir. A direct keystore.set_mnemonic here would
+            # leave them under the old key's dir.
+            await self.communicate(
+                BytesIO(b"set_mnemonic " + mnemonic.encode()), app="",
+            )
         return confirm
