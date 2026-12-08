@@ -30,8 +30,13 @@ class Battery(lv.obj):
         self.level.set_recolor(True)
         self.icon = lv.label(self)
         self.charge = lv.label(self)
-        # Wide enough for "100%" plus the glyph (SOURCE's widget size).
-        self.set_size(84, 24)
+        # Sized from the on-device measurement at the theme-default
+        # montserrat_22 (common.py theme_default_init): level glyph 28px +
+        # gap 6px + "100%" 57px = 91px of content. SOURCE's 84px clipped
+        # the leading "1" of a full pack ("00%"); the widget is aligned
+        # TOP_RIGHT, so the extra width grows left without moving the
+        # right edge.
+        self.set_size(96, 24)
         # self.bar = lv.bar(self)
         self.update()
 
