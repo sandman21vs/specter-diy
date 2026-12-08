@@ -2,7 +2,7 @@ import lvgl as lv
 import platform
 from helpers import conv_time
 from .prompt import Prompt
-from ..common import add_label, format_addr, styles
+from ..common import add_label, format_addr, styles, HOR_RES, VER_RES
 from ..decorators import on_release
 
 class TransactionScreen(Prompt):
@@ -30,7 +30,7 @@ class TransactionScreen(Prompt):
 
         # change page a bit
         self.page.set_pos(0, lbl.get_y()+20)
-        self.page.set_size(480, 800-130-lbl.get_y())
+        self.page.set_size(HOR_RES, VER_RES-130-lbl.get_y())
 
         self.page2 = lv.obj(self)
         self.page2.set_pos(self.page.get_x(), self.page.get_y())

@@ -1175,6 +1175,8 @@ class QRHost(Host):
         if start not in [b"psbt", b"pset"]:
             response = stream.read().decode()
             msg = meta.get("message", response)
+            # Fixed 480 px QR box on every panel (SOURCE kept this fixed at
+            # 720x1280; add_qrcode centers it) -- not a panel-width literal.
             return await self.manager.gui.qr_alert(title, msg, response, note=note, qr_width=480)
 
         EncoderCls = None
@@ -1185,6 +1187,7 @@ class QRHost(Host):
         else:
             from qrencoder import Base64QREncoder as EncoderCls
         with EncoderCls(stream, tempfile=self.path + "/qrtmp") as enc:
+            # Fixed 480 px QR box, as above (see the text path in send_data).
             await self.manager.gui.qr_alert(title, "", enc, note=note, qr_width=480)
 
     @property

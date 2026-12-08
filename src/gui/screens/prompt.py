@@ -1,6 +1,6 @@
 import lvgl as lv
 from .screen import Screen
-from ..common import add_label, add_button_pair
+from ..common import add_label, add_button_pair, HOR_RES
 from ..components import styles
 from ..decorators import on_release, cb_with_args
 
@@ -18,7 +18,9 @@ class Prompt(Screen):
             obj = self.note
         # LVGL 9.x: page replaced with scrollable obj
         self.page = lv.obj(self)
-        self.page.set_size(480, 600)
+        # Full panel width; the fixed height is a design choice SOURCE kept
+        # fixed at 720x1280 too (unlike Alert's page, which it re-derived).
+        self.page.set_size(HOR_RES, 600)
         self.page.add_style(styles["page"], 0)
         self.page.set_scrollbar_mode(lv.SCROLLBAR_MODE.OFF)
         self.message = add_label(message, scr=self.page)

@@ -243,8 +243,10 @@ def add_label(text, y=PADDING, scr=None, style=None, width=None):
     return lbl
 
 
-def add_button(text=None, callback=None, scr=None, y=700):
+def add_button(text=None, callback=None, scr=None, y=VER_RES - BTN_HEIGHT - 30):
     """Helper function that creates a button with a text label"""
+    # Default y anchors the button 30 px above the panel bottom (BTN_HEIGHT +
+    # margin) -- SOURCE's formula for the old fixed default.
     if scr is None:
         scr = lv.screen_active()
     btn = lv.button(scr)
@@ -266,7 +268,7 @@ def add_button(text=None, callback=None, scr=None, y=700):
     return btn
 
 
-def add_button_pair(text1, callback1, text2, callback2, scr=None, y=700):
+def add_button_pair(text1, callback1, text2, callback2, scr=None, y=VER_RES - BTN_HEIGHT - 30):
     """Helper function that creates a button with a text label"""
     btn1 = add_button(text1, callback1, scr=scr, y=y)
     btn2 = add_button(text2, callback2, scr=scr, y=y)

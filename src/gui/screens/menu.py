@@ -1,6 +1,6 @@
 import lvgl as lv
 from .screen import Screen
-from ..common import add_label, add_button, styles
+from ..common import add_label, add_button, styles, HOR_RES, VER_RES
 from ..decorators import on_release, cb_with_args
 
 
@@ -19,8 +19,8 @@ class Menu(Screen):
         self.page = lv.obj(self)
         self.page.add_style(styles["page"], 0)
         self.page.set_scrollbar_mode(lv.SCROLLBAR_MODE.OFF)
-        h = 800 - y - 20
-        self.page.set_size(480, h)
+        h = VER_RES - y - 20
+        self.page.set_size(HOR_RES, h)
         self.page.set_y(y)
         y = 0
         self.buttons = []

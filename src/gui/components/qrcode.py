@@ -1,6 +1,9 @@
 import lvgl as lv
 import lvqr
 import asyncio
+# Panel-resolution seam: taken from platform directly (not gui.common) because
+# this module is imported BY gui.common -- a back-import would be circular.
+# Same values the screens consume via the gui.common re-export.
 import platform
 
 from qrencoder import QREncoder
@@ -167,8 +170,8 @@ class QRCode(lv.obj):
         self.playback.add_style(style_transp, 0)
         self.playback.remove_flag(lv.obj.FLAG.SCROLLABLE)
         self.playback.set_scrollbar_mode(lv.SCROLLBAR_MODE.OFF)
-        self.playback.set_size(480, BTNSIZE)
-        self.playback.set_y(640)
+        self.playback.set_size(platform.HOR_RES, BTNSIZE)
+        self.playback.set_y(platform.VER_RES - 160)
 
         nextbtn, lbl = self._create_icon_button(self.playback, lv.SYMBOL.NEXT, self.on_next)
         nextbtn.align_to(self.playback, lv.ALIGN.CENTER, 144, 0)
@@ -193,8 +196,8 @@ class QRCode(lv.obj):
         self.controls.add_style(style_transp, 0)
         self.controls.remove_flag(lv.obj.FLAG.SCROLLABLE)
         self.controls.set_scrollbar_mode(lv.SCROLLBAR_MODE.OFF)
-        self.controls.set_size(480, BTNSIZE)
-        self.controls.set_y(740)
+        self.controls.set_size(platform.HOR_RES, BTNSIZE)
+        self.controls.set_y(platform.VER_RES - 60)
         plus, lbl = self._create_icon_button(self.controls, lv.SYMBOL.PLUS, self.on_plus)
         plus.align_to(self.controls, lv.ALIGN.CENTER, 144, 0)
 
@@ -285,7 +288,7 @@ class QRCode(lv.obj):
             x, y, width, height = self._original_size
             self._fullscreen = False
         else:
-            x, y, width, height = 0, 0, 480, 800
+            x, y, width, height = 0, 0, platform.HOR_RES, platform.VER_RES
             self._fullscreen = True
         self.move_foreground()
         self.set_pos(x, y)
@@ -312,7 +315,7 @@ class QRCode(lv.obj):
 
     def _align_qr(self):
         if self.is_fullscreen:
-            self.qr.align(lv.ALIGN.CENTER, 0, -100 if self._box_height == 800 else 0)
+            self.qr.align(lv.ALIGN.CENTER, 0, -100 if self._box_height == platform.VER_RES else 0)
         else:
             self.qr.align(lv.ALIGN.TOP_MID, 0, self._qr_inset - 15)
 
