@@ -10,6 +10,36 @@ simulator = (sys.platform in ["linux", "darwin"])
 # funcoes de protecao liam.
 esp32 = (sys.platform == "esp32")
 
+# Board-identity seam: the `tab5board` module exists only in M5Stack Tab5
+# builds (compiled in by ports/esp32p4/components/tab5board), so its presence
+# is the signal until a board-name API exists on every board. Importing it
+# has no hardware side effects -- it only exposes panel/touch/I2C helpers.
+try:
+    import tab5board
+    _tab5 = True
+except ImportError:
+    _tab5 = False
+
+# Panel-resolution seam, re-exported by gui.common (every screen does
+# arithmetic with these, so they must be plain ints). Values match what each
+# board's display stack actually drives:
+#   unix simulator, Waveshare 4.3-C, STM32F469 Discovery: 480x800 portrait
+#   M5Stack Tab5: 720x1280 portrait (tab5board.size())
+if simulator:
+    HOR_RES = 480
+    VER_RES = 800
+elif esp32:
+    if _tab5:
+        HOR_RES, VER_RES = tab5board.size()
+    else:
+        # Waveshare 4.3-C: the panel is fixed at 480x800 portrait (lvgl_p4).
+        HOR_RES = 480
+        VER_RES = 800
+else:
+    # STM32F469 Discovery: 480x800 portrait (udisplay_f469).
+    HOR_RES = 480
+    VER_RES = 800
+
 
 # Build metadata injected at boot time. Defaults represent the minimum
 # information we can know without platform-specific boot scripts.
@@ -149,7 +179,60 @@ elif esp32:
     # separacao logica que o F469 tinha entre flash interna e QSPI.
     maybe_mkdir(fpath("/flash"))
     maybe_mkdir(fpath("/qspi"))
-    sdcard = SDCard(pyb.SDCard(), pyb.LED(4))
+    if _tab5:
+        # O microSD da Tab5 e um barramento SPI dedicado (slot 2), nao o
+        # SDMMC que o pyb.SDCard embrulha -- pyb.SDCard() falharia aqui. O
+        # wrapper SDCard acima chama present()/power() no objeto interno e o
+        # passa a os.mount(), que exige o protocolo de block device simples
+        # (readblocks/writeblocks/ioctl de dois argumentos); o adaptador da
+        # exatamente essa interface delegando para machine.SDCard. A
+        # construcao do barramento nao toca o cartao (o probe e lazy, no
+        # primeiro info()/readblocks), entao boot sem cartao nao excepciona:
+        # is_present fica False e o app trata. Sem LED de cartao nesta placa.
+        # Hot-plug completo e para uma fase posterior.
+        class _Tab5SDCard:
+            def __init__(self):
+                import machine
+                self._sd = None
+                try:
+                    self._sd = machine.SDCard(
+                        slot=2,  # host SPI (slots 0-1 sao SDMMC nativo)
+                        miso=machine.Pin(39),
+                        mosi=machine.Pin(44),
+                        sck=machine.Pin(43),
+                        cs=machine.Pin(42),
+                    )
+                except (OSError, ValueError, AttributeError):
+                    self._sd = None
+
+            def present(self):
+                if self._sd is None:
+                    return False
+                try:
+                    # info() inicializa o cartao e levanta OSError quando
+                    # nenhum esta presente.
+                    self._sd.info()
+                    return True
+                except OSError:
+                    return False
+
+            def power(self, state):
+                # O slot SPI nao tem controle de energia; o cartao permanece
+                # inicializado entre mount/unmount.
+                pass
+
+            def readblocks(self, block_num, buf):
+                return self._sd.readblocks(block_num, buf)
+
+            def writeblocks(self, block_num, buf):
+                return self._sd.writeblocks(block_num, buf)
+
+            def ioctl(self, op, arg):
+                return self._sd.ioctl(op, arg)
+
+        sdcard = SDCard(_Tab5SDCard(), None)
+    else:
+        sdcard = SDCard(pyb.SDCard(), pyb.LED(4))
 else:
     storage_root = ""
     sdcard = SDCard(pyb.SDCard(), pyb.LED(4))

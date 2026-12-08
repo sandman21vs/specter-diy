@@ -1,13 +1,15 @@
 """Some commonly used functions, like helpers"""
 import lvgl as lv
 from micropython import const
+# Panel resolution comes from the platform seam instead of a hardcoded
+# 480x800: simulator/Waveshare/F469 keep those values, the M5Stack Tab5
+# reports 720x1280. Plain ints -- screens do arithmetic with them.
+from platform import HOR_RES, VER_RES
 from .components import QRCode, styles
 from .decorators import feed_touch_on_pressing
 
 PADDING = const(20)
 BTN_HEIGHT = const(70)
-HOR_RES = const(480)
-VER_RES = const(800)
 QR_PADDING = const(40)
 QR_WIDTH = const(320)
 FONT_SCALE_MINUS_TWO_PT = const(238)  # 26 / 28 * LVGL's 256 scale.
