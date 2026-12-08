@@ -127,7 +127,11 @@ class SDCard:
         if self._led is not None:
             self._led.on()
         self._sd.power(True)
-        os.mount(self._sd, "/sd")
+        # Mount at the same path the rest of the class (and the keystore's
+        # sdpath) derive from fpath() -- hardcoding "/sd" only worked while
+        # storage_root was empty and stranded the card away from fpath("/sd")
+        # on boards with a storage root (Tab5: /fs/sd).
+        os.mount(self._sd, fpath("/sd"))
         self._mounted = True
 
     def open(self, filename, *args, **kwargs):
@@ -148,7 +152,7 @@ class SDCard:
         if self._sd is None:
             return
         os.sync()
-        os.umount("/sd")
+        os.umount(fpath("/sd"))
         self._sd.power(False)
         if self._led is not None:
             self._led.off()
