@@ -716,6 +716,12 @@ class Specter:
         # now keystore is unlocked - we can load hosts configs
         for host in self.hosts:
             host.load_settings(self.keystore)
+            # lock() disabled every host; mainmenu only re-enables the
+            # buttonless ones, so a button host (QR/SD) would stay disabled
+            # and its update_loop would stop pumping data - every later scan
+            # session would hang with a live preview but no decoded payloads.
+            # Re-enable it here, mirroring lock().
+            await host.enable()
         settings = self.load_settings()
         self.GLOBAL = settings
         BaseApp.GLOBAL = settings
