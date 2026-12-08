@@ -12,6 +12,14 @@ from gui.screens import Alert, PinScreen, Prompt, Menu, QRAlert
 from gui.screens.mnemonic import ExportMnemonicScreen
 from binascii import hexlify
 
+# Minimum length for a PIN that is *set* (or changed). Upstream specter-diy
+# enforces none, so a zero-length PIN could be set and used. 6 digits (10^6
+# candidates) is a sensible floor that meaningfully raises the offline
+# brute-force cost of the PIN-gated enc_secret, paired with the stretched KDF
+# in helpers.derive_pin_secret. Applies to setting only: an existing, possibly
+# shorter PIN must still unlock (see PinScreen min_length / get_pin).
+MIN_PIN_LENGTH = 6
+
 class RAMKeyStore(KeyStore):
     """
     KeyStore that doesn't store your keys.
@@ -330,6 +338,7 @@ class RAMKeyStore(KeyStore):
             note="Remember these words," "they will stay the same on this device.",
             get_word=self.get_auth_word,
             subtitle=self.pin_subtitle,
+            min_length=MIN_PIN_LENGTH,
         )
         pin1 = await self.show(scr)
 
@@ -338,6 +347,7 @@ class RAMKeyStore(KeyStore):
             note="Remember these words," "they will stay the same on this device.",
             get_word=self.get_auth_word,
             subtitle=self.pin_subtitle,
+            min_length=MIN_PIN_LENGTH,
         )
         pin2 = await self.show(scr)
 

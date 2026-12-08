@@ -212,8 +212,12 @@ class PinScreen(Screen):
     network = None
     CANCEL_VALUE = "*"
 
-    def __init__(self, title="Enter your PIN code", note=None, get_word=None, subtitle=None, with_cancel=False):
+    def __init__(self, title="Enter your PIN code", note=None, get_word=None, subtitle=None, with_cancel=False, min_length=0):
         super().__init__()
+        # Minimum length enforced only when the screen *sets* a new PIN
+        # (setup_pin passes min_length>0). Unlocking an existing, possibly
+        # shorter PIN must still work, so get_pin leaves it at 0.
+        self.min_length = min_length
         self.title = add_label(title, scr=self, y=PADDING, style="title")
         if subtitle is not None:
             lbl = add_label(subtitle, scr=self, style="hint")
@@ -273,6 +277,11 @@ class PinScreen(Screen):
         self.pin.set_password_show_time(0)
         self.pin.align_to(btnm, lv.ALIGN.OUT_TOP_MID, 0, -80)
 
+        # Warning for a too-short PIN; sits in the gap between the field and
+        # the keypad (the field is 80 px above the keypad top).
+        self.warning = add_label("", scr=self, style="hint")
+        self.warning.align_to(self.pin, lv.ALIGN.OUT_BOTTOM_MID, 0, 10)
+
         self.next_button = add_button(scr=self, callback=on_release(self.submit))
 
         self.next_label = add_button_label(self.next_button, "Next " + lv.SYMBOL.RIGHT)
@@ -314,6 +323,13 @@ class PinScreen(Screen):
         return None if v == self.CANCEL_VALUE else v
 
     def submit(self):
+        # Enforce the minimum length only when setting a new PIN (min_length>0).
+        # Reject shorter input (including empty) with a clear message instead of
+        # releasing to the caller; unlocking an existing PIN leaves min_length=0.
+        if self.min_length and len(self.pin.get_text()) < self.min_length:
+            self.warning.set_text("PIN must be at least %d digits" % self.min_length)
+            return
+        self.warning.set_text("")
         self.release()
 
     def cancel(self):

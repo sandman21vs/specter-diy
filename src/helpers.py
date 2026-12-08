@@ -36,6 +36,51 @@ def tagged_hash(tag: str, data: bytes) -> bytes:
     return hashlib.sha256(hashtag + hashtag + data).digest()
 
 
+# Stretched derivation of the PIN-gated encryption key (keystore/flash.py).
+#
+# The legacy key was a single uniterated tagged_hash("pin", secret+PIN): a
+# flash-dump attacker who recovers the plaintext `secret` and the AEAD
+# `enc_secret` file could brute-force a short PIN offline at full hash rate.
+# Stretching the KDF raises the per-candidate cost by ~PIN_KDF_ITERATIONS.
+#
+# PIN_KDF_ITERATIONS = 20000: measured on the unix harness at ~44 ms for one
+# derivation (20k PBKDF2-HMAC-SHA512 iterations), comfortably fast. The ESP32
+# is slower, so the count is kept in the lower-middle of the 10k-50k sane
+# range to stay under the ~2 s worst-case unlock budget on-device; it is a
+# module constant so it can be lowered if device measurements exceed the budget.
+PIN_KDF_ITERATIONS = 20000
+# AEAD key length (bytes). HMAC-SHA512 outputs 64 bytes; 32 matches the legacy
+# tagged_hash key length so enc_secret files stay the same size.
+PIN_KDF_DKLEN = 32
+
+
+def derive_pin_secret(secret: bytes, pin: str) -> bytes:
+    """Stretched (PBKDF2-HMAC-SHA512) derivation of the PIN encryption key.
+
+    Replaces the legacy single uniterated tagged_hash("pin", secret+pin).
+    The low-entropy PIN is the PBKDF2 *password* (what we stretch) and the
+    high-entropy device `secret` is the *salt* (defeats precomputation /
+    rainbow tables). A tagged_hash domain separator keeps this distinct from
+    the other "pin"-tagged keys (the verification HMAC in _unlock/_set_pin).
+    `pin` is a str (the user-entered PIN); it is UTF-8 encoded here.
+    """
+    salt = tagged_hash("pin-kdf", secret)
+    return hashlib.pbkdf2_hmac(
+        "sha512", pin.encode(), salt, PIN_KDF_ITERATIONS, PIN_KDF_DKLEN
+    )
+
+
+def legacy_pin_secret(secret: bytes, pin: str) -> bytes:
+    """Legacy (pre-stretching) PIN encryption key, for backward compatibility.
+
+    Existing custodial keystores encrypted `enc_secret` under this single
+    uniterated key. Kept only so those devices keep unlocking; new keystores
+    always use derive_pin_secret. See FlashKeyStore.load_enc_secret for the
+    fallback that discriminates via the AEAD MAC check.
+    """
+    return tagged_hash("pin", secret + pin.encode())
+
+
 def encrypt(plain: bytes, key: bytes) -> bytes:
     """Encrypt data with bit padding (0x80...)"""
     iv = rng.get_random_bytes(IV_SIZE)

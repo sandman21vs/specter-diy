@@ -506,12 +506,21 @@ def wipe():
     256 - 447:   internal flash
     448 - 33215: QSPI
     """
-    # delete files normally in simulator
-    try:
-        delete_recursively(fpath("/flash"))
-        delete_recursively(fpath("/qspi"))
-    except:
-        pass
+    # Tamper path: wipe /flash and /qspi, then reboot. A failed or partial
+    # delete must NOT be silently reported as success: the old `except: pass`
+    # swallowed it and rebooted as if the wipe had succeeded, leaving secrets
+    # on flash. The tamper path still reboots regardless (the decision is to
+    # propagate/report, not abort the reboot), but each failure is printed to
+    # the serial console and returned so it is observable instead of vanishing.
+    # Each path is attempted independently so one failure does not skip the
+    # other (the old single try/except stopped at the first failure).
+    failed = []
+    for path in (fpath("/flash"), fpath("/qspi")):
+        try:
+            delete_recursively(path)
+        except Exception as e:
+            failed.append((path, str(e)))
+            print("Wipe FAILED for %s: %s" % (path, e))
     if esp32:
         # /flash e /qspi sao diretorios dentro do unico sistema de arquivos
         # interno, nao volumes montados: ja foram apagados acima. Sobrescrever
@@ -521,7 +530,7 @@ def wipe():
         # NAO IMPLEMENTADO. Apagamento seguro nesta placa precisa acontecer no
         # bootloader, e ate la o wipe aqui e apenas remocao de arquivos.
         reboot()
-        return
+        return failed
 
     # on real hardware overwrite flash with random data
     if not simulator:
@@ -537,6 +546,7 @@ def wipe():
             gc.collect()
     # mpy will reformat fs on reboot
     reboot()
+    return failed
 
 
 def usb_connected():

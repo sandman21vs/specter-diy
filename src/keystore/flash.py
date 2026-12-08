@@ -11,7 +11,7 @@ from platform import CriticalErrorWipeImmediately
 from binascii import hexlify, unhexlify
 from rng import get_random_bytes
 from embit import ec, bip39, bip32
-from helpers import tagged_hash
+from helpers import tagged_hash, derive_pin_secret, legacy_pin_secret
 from gui.screens import Alert, PinScreen, Menu, MnemonicScreen, InputScreen
 
 
@@ -135,14 +135,27 @@ class FlashKeyStore(RAMKeyStore):
         self._pin_attempts_left = self._pin_attempts_max
         self._is_locked = False
         self.save_state()
-        # derive PIN keys for reckless storage
-        self.pin_secret = tagged_hash("pin", self.secret + pin.encode())
-        self.load_enc_secret()
+        # derive stretched PIN key for reckless storage
+        self.pin_secret = derive_pin_secret(self.secret, pin)
+        # Legacy keystores encrypted enc_secret under the single uniterated
+        # key; pass it as a fallback so those devices still unlock (see
+        # load_enc_secret for the AEAD-MAC discriminator).
+        self.load_enc_secret(legacy_key=legacy_pin_secret(self.secret, pin))
 
-    def load_enc_secret(self):
+    def load_enc_secret(self, legacy_key=None):
         fpath = self.path + "/enc_secret"
         if platform.file_exists(fpath):
-            _, secret = self.load_aead(fpath, self.pin_secret)
+            # New keystores store enc_secret under the stretched PBKDF2 key
+            # (self.pin_secret). Legacy keystores used a single uniterated
+            # tagged_hash; the AEAD MAC check is the discriminator, so on a MAC
+            # failure fall back to the legacy key. Both formats work forever
+            # (no migration). If both fail, the file is genuinely corrupt.
+            try:
+                _, secret = self.load_aead(fpath, self.pin_secret)
+            except Exception:
+                if legacy_key is None:
+                    raise
+                _, secret = self.load_aead(fpath, legacy_key)
         else:
             # create new key if it doesn't exist
             secret = get_random_bytes(32)
@@ -176,7 +189,9 @@ class FlashKeyStore(RAMKeyStore):
         # set up pin
         key = tagged_hash("pin", self.secret)
         self.pin = hmac.new(key=key, msg=pin, digestmod="sha256").digest()
-        self.pin_secret = tagged_hash("pin", self.secret + pin.encode())
+        # stretched key (see derive_pin_secret); enc_secret is re-encrypted
+        # under it below so new/changed-PIN keystores never use the legacy key
+        self.pin_secret = derive_pin_secret(self.secret, pin)
         self.save_state()
         # update encryption secret
         if self.enc_secret is None:
