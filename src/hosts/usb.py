@@ -15,6 +15,10 @@ class USBHost(Host):
     ACK = b"ACK\r\n"
     RECOVERY_TIME = 10
     settings_button = "USB communication"
+    # A pending command line is buffered on the ramdisk until EOL; cap it so
+    # a hostile host can't fill the ~10 MB vfs partition with EOL-less input.
+    # Legit commands (incl. base64 PSBTs) are far below this.
+    MAX_PENDING_SIZE = 1024 * 1024
 
     def __init__(self, path):
         super().__init__(path)
@@ -22,6 +26,7 @@ class USBHost(Host):
         self.settings = { "enabled": False }
         self.usb = None
         self.f = None
+        self._data_len = 0
 
     def init(self):
         # doesn't work if it was enabled and then disabled
@@ -61,7 +66,17 @@ class USBHost(Host):
         if self.f is not None:
             self.f.close()
             self.f = None
+        self._data_len = 0
         platform.delete_recursively(self.path)
+
+    def _append_pending(self, res):
+        """Buffer EOL-less input, enforcing MAX_PENDING_SIZE (a hostile host
+        must not be able to fill the partition)."""
+        if self._data_len + len(res) > self.MAX_PENDING_SIZE:
+            self.cleanup()
+            raise HostError("Incoming data is too large")
+        self._data_len += len(res)
+        self.f.write(res)
 
     async def process_command(self, stream):
         if self.manager is None:
@@ -117,7 +132,7 @@ class USBHost(Host):
             self.f = open(self.path + "/data", "wb")
         # check if we don't have EOL in the data
         if b"\n" not in res and b"\r" not in res:
-            self.f.write(res)
+            self._append_pending(res)
             return
         # if we do - there is a command
         # both \r, \n or \r\n should work:
@@ -135,7 +150,7 @@ class USBHost(Host):
                 # if command is not complete yet
                 # we write and return
                 if eol not in res:
-                    self.f.write(res)
+                    self._append_pending(res)
                     return
             if eol in res:
                 arr = res.split(eol)
@@ -146,6 +161,7 @@ class USBHost(Host):
         # close file
         self.f.close()
         self.f = None
+        self._data_len = 0
         return self.path + "/data"
 
     async def update(self):

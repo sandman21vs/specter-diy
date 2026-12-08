@@ -1,4 +1,4 @@
-from app import BaseApp
+from app import BaseApp, AppError
 from gui.screens import Menu, InputScreen, Prompt, TransactionScreen
 from .screens import WalletScreen, ConfirmWalletScreen
 
@@ -941,6 +941,10 @@ class WalletManager(BaseApp):
                 if wallets[wallet]["gaps"] is not None and gaps is not None:
                     wallets[wallet]["gaps"] = [max(g1,g2) for g1,g2 in zip(gaps, wallets[wallet]["gaps"])]
 
+            if inp.utxo is None:
+                # a PSBT input without witness_utxo/non_witness_utxo can't be
+                # signed: verify(ignore_missing=True) allows it, so say so
+                raise AppError("Input %d has no UTXO data" % i)
             value = inp.utxo.value
             fee += value
 

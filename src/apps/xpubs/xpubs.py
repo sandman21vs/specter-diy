@@ -299,6 +299,9 @@ class XpubApp(BaseApp):
             await self.create_wallet(derivation, canonical, prefix, ver, show_screen)
         elif res:
             filename = "%s-%s.txt" % (fingerprint, derivation[2:].replace("/", "-"))
+            # (is_present is a property here, not a method as in SOURCE)
+            if not platform.sdcard.is_present:
+                raise AppError("Please insert SD card")
             with platform.sdcard as sd:
                 with sd.open(filename, "w") as f:
                     f.write(res)

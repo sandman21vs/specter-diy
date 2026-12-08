@@ -320,7 +320,10 @@ class Specter:
         stream = await host.get_data()
         if not stream:
             return
-        data = stream.read()
+        # strip trailing whitespace/newlines (a scanned code may carry one):
+        # without it, a binary payload + "\n" falls out of the valid entropy
+        # lengths and a numeric payload fails the text-branch validation
+        data = stream.read().strip()
         # digital mnemonic
         if len(data) >= 4*12 and len(data) <= 4*24 and len(data) % 12 == 0 and (b" " not in data):
             mnemonic = " ".join([bip39.WORDLIST[int(data[4*i:4*i+4])] for i in range(len(data)//4)])
@@ -736,9 +739,10 @@ class Specter:
         if len(d) >= 4*12 and len(d) <= 4*24 and len(d) % 12 == 0 and (b" " not in d):
             mnemonic = " ".join([bip39.WORDLIST[int(d[4*i:4*i+4])] for i in range(len(d)//4)])
             mnemonic_type = "digital"
-        # binary mnemonic
-        elif len(data) >= 16 and len(data) <= 32:
-            mnemonic = bip39.mnemonic_from_bytes(data)
+        # binary mnemonic (stripped: a scanned SeedQR may carry a trailing
+        # newline, which would push the entropy out of the valid lengths)
+        elif len(d) >= 16 and len(d) <= 32:
+            mnemonic = bip39.mnemonic_from_bytes(d)
             mnemonic_type = "binary"
         # text mnemonic
         else:

@@ -297,10 +297,13 @@ def add_qrcode(text, y=QR_PADDING, scr=None, style=None, width=None):
         width = QR_WIDTH
 
     qr = QRCode(scr)
+    # set the text BEFORE set_size: QRCode.set_size re-runs set_text with the
+    # current text (set_text(self.encoder or self._text)), so calling it first
+    # would encode the placeholder, not the final payload
+    qr.set_text(text)
     qr.set_size(width)
     qr.set_qr_inset(13)
     qr.set_fixed_size(True)
-    qr.set_text(text)
     qr.align_to(scr, lv.ALIGN.TOP_MID, 0, y)
     return qr
 
