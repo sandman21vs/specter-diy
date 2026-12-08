@@ -122,7 +122,7 @@ case "${1:-build}" in
     # comeca em 0x10000 nos dois partitions.csv.
     esptool write_flash --flash_mode keep --flash_freq keep --flash_size keep \
       0x2000   bootloader/bootloader.bin \
-      0x8000   partition-table/partition-table.bin \
+      0x8000   partition_table/partition-table.bin \
       0x10000  micropython.bin
     ;;
   erase)
