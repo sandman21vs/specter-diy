@@ -13,3 +13,4 @@ from .test_low_fixes import *
 from .test_qr_hardening import *
 from .test_battery import *
 from .test_layout_seam import *
+from .test_battery_poll import *
