@@ -84,10 +84,11 @@
 
 /*
  * PI4IOE IO expanders on I2C0. The standalone port resolved two distinct
- * chips: 0x43 is the PI4IOE5V64xx that owns the panel reset lines (LCD_RST on
- * bit4/G4, TDDI_RST on bit5) and is sequenced during display init; 0x44 is the
- * PI4IOE5V6408-2 that owns power/charging/radio (P0 WLAN_PWR_EN, P3 USB 5 V,
- * P6 CHG_STAT, P7 CHG_EN). See expander.c.
+ * chips: 0x43 is the PI4IOE5V64xx that owns the reset lines (LCD_RST on
+ * bit4/G4, TDDI_RST on bit5, CAM_RST on bit6 -- the Tab5 camera reset, held
+ * HIGH by the display init sequence) and is sequenced during display init;
+ * 0x44 is the PI4IOE5V6408-2 that owns power/charging/radio (P0 WLAN_PWR_EN,
+ * P3 USB 5 V, P6 CHG_STAT, P7 CHG_EN). See expander.c.
  */
 #define TAB5BOARD_PI4IO_ADDR         0x43u  /* panel reset (LCD_RST/TDDI_RST) */
 #define TAB5BOARD_PIOE2_ADDR         0x44u  /* power / charge / radio */

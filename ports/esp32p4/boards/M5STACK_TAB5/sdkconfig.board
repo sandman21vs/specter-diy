@@ -43,6 +43,44 @@ CONFIG_SECURE_FLASH_ENC_ENABLED=n
 # nao deste board.
 CONFIG_PARTITION_TABLE_CUSTOM=y
 
+# --- Camera MIPI-CSI ---
+#
+# A Tab5 traz uma camera SC202CS (MIPI-CSI, RAW8 1280x720@30 -> ISP ->
+# RGB565). Sem o driver do sensor compilado, esp_video_init() nao encontra
+# nada, nao registra o dispositivo V4L2 e o open() do /dev/video0 falha -- o
+# mesmo sintoma ja visto na Waveshare com o sensor respondendo no SCCB.
+#
+# Simbolos em maiusculas: o esp_cam_sensor gerenciado pelo esp_video ^2 usa a
+# conventionario em maiusculas -- a Waveshare ja resolvia a 2.4.x com esses
+# simbolos e esta build resolve a 2.7.0, onde o menu SC202CS e o mesmo
+# (sensors/sc202cs/Kconfig.sc202cs). O port standalone vendia 0.7.1, com
+# simbolos em minusculas. O formato RAW8 1280x720 e o unico do menu que o
+# pipeline de QR usa, e as opcoes da escolha MIPI_DEFAULT_FMT so ficam
+# visiveis com o formato correspondente ligado -- por isso o par formato +
+# default fmt vem junto, como na Waveshare.
+CONFIG_CAMERA_SC202CS=y
+CONFIG_CAMERA_SC202CS_MIPI_RAW8_1280X720_30FPS=y
+CONFIG_CAMERA_SC202CS_MIPI_DEFAULT_FMT_RAW8_1280X720_30FPS=y
+
+# So usamos MIPI-CSI. O driver DVP vem ligado por padrao no P4 (LCDCAM) e nao
+# tem uso aqui.
+CONFIG_ESP_VIDEO_ENABLE_DVP_VIDEO_DEVICE=n
+
+# XCLK: mantem o default da Waveshare (CONFIG_CAMERA_XCLK_USE_ESP_CLOCK_ROUTER=y,
+# default do componente) -- ele e inerte para sensor MIPI-CSI. No esp_video
+# 2.6.x/esp_cam_sensor 2.7.x o gerador de XCLK (LEDC ou clock router, essa
+# escolha) so e chamado pela camera de interface SPI (init_spi_clk_func, gated
+# por CONFIG_ESP_VIDEO_ENABLE_SPI_VIDEO_DEVICE, nao ligada); o caminho CSI nao
+# tem init_clk_func nem campo de xclk no config, e o driver SC202CS tem
+# SC202CS_ENABLE/DISABLE_OUT_XCLK como macros vazias -- o mesmo do esp_cam_sensor
+# 0.7.1 vendido pelo port standalone. O XCLK de 24 MHz do sensor vem do cristal
+# da placa (X5, level-shifted para CAM_MCLK; GPIO36 e apenas um caminho
+# alternativo de acionamento que nada aqui aciona) -- exatamente o caminho
+# validado em hardware pelo ucamera do standalone (tab5/usermods/ucamera/
+# camera.c:122-126). Nada aqui aciona GPIO36 contra o cristal; se um dia
+# camera.init() sondar o sensor mas nao entregar quadro, o primeiro lugar para
+# olhar e este clock.
+
 # --- Cache L2 ---
 #
 # Mesma configuracao da Waveshare P4: linhas de 128 B fazem rajadas maiores

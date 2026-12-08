@@ -91,7 +91,12 @@ esp_err_t tab5board_expander_init(void) {
     }
 
     /* Phase 1: drive LCD_RST (bit4) LOW, push-pull (vendor: 273-282).
-     * bit4 LCD_RST=LOW, bit5 TDDI_RST=HIGH. */
+     * bit4 LCD_RST=LOW, bit5 TDDI_RST=HIGH, bit6 CAM_RST=HIGH. The Tab5
+     * camera reset is expander E1.P6, not a GPIO (tab5-spec.txt:460-472);
+     * SOURCE's tab5_dsi.c:167 makes this same 0b01100110 write and its camera
+     * streams with CAM_RST released here. Phase 2 only flips bit4 to input,
+     * so bit6 stays driven HIGH for the whole boot -- the camera phase relies
+     * on it (p4camera passes reset_pin=-1). */
     ret = pi4io_write(pi4io_dev, TAB5BOARD_PI4IO_REG_OUT_SET, 0b01100110);
     if (ret != ESP_OK) {
         return ret;

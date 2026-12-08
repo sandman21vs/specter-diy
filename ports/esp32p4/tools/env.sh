@@ -41,17 +41,11 @@ export MP_USER_C_MODULES="$P4_DIR/components/micropython.cmake"
 
 # Componentes ESP-IDF de verdade. Necessarios para dependencias gerenciadas: o
 # MicroPython so le idf_component.yml de ports/esp32/main/, e um usermod nao
-# pode declarar as suas.
-#
-# Vazio para a M5STACK_TAB5: o suporte a camera (SC202CS) e uma fase
-# posterior, e sem o diretorio p4camera em EXTRA_COMPONENT_DIRS o build da
-# Tab5 nem resolve a dependencia gerenciada espressif/esp_video dela -- nada
-# de camera entra numa build que nunca a compila.
-if [ "$MP_BOARD" = "M5STACK_TAB5" ]; then
-  export MP_EXTRA_COMPONENTS=""
-else
-  export MP_EXTRA_COMPONENTS="$P4_DIR/idf_components"
-fi
+# pode declarar as suas. O diretorio traz p4camera (com a dependencia
+# gerenciada espressif/esp_video) e k_quirc para as duas placas: a camera da
+# Tab5 (SC202CS) entra pelo mesmo p4camera, parametrizado por board em
+# idf_components/p4camera/CMakeLists.txt (P4CAM_BOARD_TAB5).
+export MP_EXTRA_COMPONENTS="$P4_DIR/idf_components"
 
 # Sem variante de WiFi de proposito: a placa tem um ESP32-C6, mas o alvo e um
 # dispositivo airgapped.

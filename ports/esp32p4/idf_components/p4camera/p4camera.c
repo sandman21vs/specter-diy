@@ -6,16 +6,20 @@
  * que a leitura de QR precisa: um sensor, um formato, sem foco automatico, sem
  * pipeline de exibicao.
  *
- * Duas escolhas herdadas do Kern e que importam nesta placa:
+ * Duas escolhas herdadas do Kern, vale para as duas placas:
  *
- *   - O SCCB da camera divide o barramento I2C com o touch (GPIO 8/7), entao
- *     init_sccb fica false e o handle vem do p4board. Abrir um segundo master
- *     bus nos mesmos pinos falha.
+ *   - O SCCB da camera divide o barramento I2C do board com outros
+ *     dispositivos (touch na Waveshare, GPIO 8/7; PI4IOE/touch na Tab5,
+ *     GPIO 31/32), entao init_sccb fica false e o handle vem do board
+ *     (p4board_i2c_bus() / tab5board_i2c_bus()). Abrir um segundo master bus
+ *     nos mesmos pinos falha.
  *   - O sensor e sondado por endereco em vez de assumido: a Waveshare 4.3
- *     costuma vir com OV5647, mas placas irmas trazem SC2336.
+ *     costuma vir com OV5647, mas placas irmas trazem SC2336; a Tab5 so tem
+ *     o SC202CS. A lista de sondagem e por board (P4CAM_BOARD_TAB5).
  *
- * Formato: V4L2_PIX_FMT_GREY. O quirc trabalha em tons de cinza, entao pedir
- * GREY ao sensor evita converter a cada quadro.
+ * Formato: o init enumera o que o driver oferece e fica com o melhor
+ * disponivel; o caminho de QR (p4camera_scan()) consome RGB565 -- o ISP
+ * entrega esse formato a partir do RAW do sensor nas duas placas.
  */
 
 #include "p4camera.h"
@@ -40,6 +44,11 @@
 #include "linux/videodev2.h"
 
 #define OV5647_SCCB_ADDR 0x36
+/* O SC202CS da Tab5 responde em 0x36, o mesmo endereco do OV5647 da
+ * Waveshare. As placas nunca misturam sensor, entao a colisao se resolve na
+ * sonda por board (P4CAM_BOARD_TAB5): cada placa sonda so os seus proprios
+ * enderecos -- a Tab5 so o 0x36/SC202CS, a Waveshare so OV5647/SC2336. */
+#define SC202CS_SCCB_ADDR 0x36
 #define SC2336_SCCB_ADDR 0x30
 #define BUFFER_COUNT     2
 /* Igual ao Kern: sem timeout o VIDIOC_DQBUF espera para sempre quando nenhum
@@ -77,11 +86,28 @@ static bool streaming;
  * so voltaria reiniciando a placa. Fica inicializado ate o reset. */
 static bool video_driver_ready;
 
-/* Declarado em p4board.h; evitamos incluir o header do board aqui para manter
- * este componente independente da BSP. */
+/* O barramento I2C vem do board; evitamos incluir o header do board aqui para
+ * manter este componente independente da BSP -- as duas boards devolvem o
+ * handle na mesma forma void* (p4board.h / tab5board.h). A Tab5 nao constroi o
+ * p4board: o bus compartilhado (touch + PI4IOE + SCCB da camera) e do
+ * tab5board, criado no display init. */
+#ifdef P4CAM_BOARD_TAB5
+extern void *tab5board_i2c_bus(void);
+#define P4CAM_BOARD_I2C_BUS() tab5board_i2c_bus()
+#else
 extern void *p4board_i2c_bus(void);
+#define P4CAM_BOARD_I2C_BUS() p4board_i2c_bus()
+#endif
 
 static bool probe_sensor(i2c_master_bus_handle_t bus) {
+#ifdef P4CAM_BOARD_TAB5
+    /* A Tab5 so tem o SC202CS; 0x36 e o mesmo endereco do OV5647 da
+     * Waveshare, entao aqui a sonda e unica e exclusiva da placa. */
+    if (i2c_master_probe(bus, SC202CS_SCCB_ADDR, 100) == ESP_OK) {
+        sensor = P4CAM_SENSOR_SC202CS;
+        return true;
+    }
+#else
     if (i2c_master_probe(bus, OV5647_SCCB_ADDR, 100) == ESP_OK) {
         sensor = P4CAM_SENSOR_OV5647;
         return true;
@@ -90,6 +116,7 @@ static bool probe_sensor(i2c_master_bus_handle_t bus) {
         sensor = P4CAM_SENSOR_SC2336;
         return true;
     }
+#endif
     sensor = P4CAM_SENSOR_NONE;
     return false;
 }
@@ -143,24 +170,48 @@ esp_err_t p4camera_init(void) {
         return ESP_OK;
     }
 
-    i2c_master_bus_handle_t bus = (i2c_master_bus_handle_t)p4board_i2c_bus();
+    i2c_master_bus_handle_t bus = (i2c_master_bus_handle_t)P4CAM_BOARD_I2C_BUS();
     if (bus == NULL) {
-        ESP_LOGE(TAG, "I2C bus not up; call p4board touch init first");
+        ESP_LOGE(TAG, "I2C bus not up; init the board I2C bus first");
         return ESP_ERR_INVALID_STATE;
     }
     if (!probe_sensor(bus)) {
+#ifdef P4CAM_BOARD_TAB5
+        ESP_LOGE(TAG, "no SC202CS at 0x%02x -- module attached?",
+            SC202CS_SCCB_ADDR);
+#else
         ESP_LOGE(TAG, "no camera sensor at 0x%02x or 0x%02x -- module attached?",
             OV5647_SCCB_ADDR, SC2336_SCCB_ADDR);
+#endif
         return ESP_ERR_NOT_FOUND;
     }
     ESP_LOGI(TAG, "sensor: %s", p4camera_sensor_name());
 
     esp_video_init_csi_config_t csi_config = {
         .sccb_config = {
-            .init_sccb = false,   /* barramento compartilhado com o touch */
+            .init_sccb = false,   /* barramento compartilhado com o board */
             .i2c_handle = bus,
+            /* O freq vale mesmo com o handle emprestado: o esp_video o passa
+             * como scl_speed_hz do dispositivo SCCB (sccb_new_i2c_io ->
+             * i2c_master_bus_add_device) e o driver I2C reprograma a timing
+             * por transacao no dispositivo-alvo. A Tab5 cria o bus em 400 kHz
+             * (tab5board) e o port standalone usou 400000 nesse bus, validado
+             * em hardware; a Waveshare roda a camera a 100 kHz no bus
+             * compartilhado com o touch, tambem validado em hardware. */
+#ifdef P4CAM_BOARD_TAB5
+            .freq = 400000,
+#else
             .freq = 100000,
+#endif
         },
+        /* Sem GPIOs de reset/power-down da camera nas duas placas: na Tab5 o
+         * CAM_RST e a saida E1.P6 do expander PI4IOE 0x43, ja liberada em
+         * HIGH pelo display init (tab5board/expander.c); as trilhas de energia
+         * vem do stack de video -- dont_init_ldo fica false (zero), entao o
+         * device CSI adquire o LDO interno 3 a 2500 mV no open e o libera no
+         * close, o mesmo canal e tensao do PHY DSI da Tab5 (o LDO da IDF conta
+         * referencias quando a tensao bate). Mesma combinacao que o port
+         * standalone roda em hardware. */
         .reset_pin = -1,
         .pwdn_pin = -1,
     };
@@ -307,6 +358,7 @@ const char *p4camera_sensor_name(void) {
     switch (sensor) {
         case P4CAM_SENSOR_OV5647: return "OV5647";
         case P4CAM_SENSOR_SC2336: return "SC2336";
+        case P4CAM_SENSOR_SC202CS: return "SC202CS";
         default: return "none";
     }
 }
