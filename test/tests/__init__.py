@@ -8,3 +8,4 @@ from .test_pin_boundary import *
 from .test_keystore_hardening import *
 from .test_unlock_hosts import *
 from .test_base64_stream import *
+from .test_wallet_loads import *

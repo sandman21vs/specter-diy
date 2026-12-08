@@ -736,9 +736,18 @@ class WalletManager(BaseApp):
                     if f[0].isdigit() and f[1] == 0x4000
                 ]
             )
-            return [self.load_wallet(self.path + ("/%d" % wid)) for wid in wallet_ids]
         except:
             return []
+        wallets = []
+        for wid in wallet_ids:
+            path = self.path + ("/%d" % wid)
+            try:
+                wallets.append(self.load_wallet(path))
+            except Exception as e:
+                # isolate a corrupt wallet folder: load_wallet already deleted
+                # it - skip it and keep the rest instead of losing every wallet
+                print("Failed to load wallet %d, skipping: %s" % (wid, e))
+        return wallets
 
     def load_wallet(self, path):
         """Loads a wallet with particular id"""
