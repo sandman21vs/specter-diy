@@ -22,6 +22,19 @@ SERIAL_ADDR = b"\x00\x0D"
 SERIAL_VALUE = 0xA0  # use serial port for data
 READ_BUFFER_LEN = 4096 # Increased to avoid error when processing large single QR codes
 
+# Security caps for QR input. A camera (unlike a wired scanner) can be
+# pointed at codes an attacker controls, so untrusted input must not be
+# able to drive unbounded allocations or truncation.
+# Animated QR part count (pMofN / ur:bytes): the parts list is allocated on
+# the first frame, so a single code with a forged "of N" must be rejected.
+MAX_PARTS = 10000
+# Longest legitimate pMofN token: "p" + m + "of" + n in canonical decimal
+# with m, n <= MAX_PARTS (e.g. "p10000of10000", 13 chars). process_normal's
+# token window must swallow it whole: with the old 10-char cap any frame
+# with a part index >= 1000 ("p1000of...", 11 chars) lost its delimiter and
+# was mistaken for a complete single code, truncating legitimate streams.
+MAX_PART_TOKEN_LEN = 1 + 2 * len(str(MAX_PARTS)) + 2
+
 # Consts for identified model
 MODEL_UNKNOWN = 0
 MODEL_GM65 = 1
@@ -177,6 +190,7 @@ class QRHost(Host):
             self.is_configured = True
         self.scanning = False
         self.parts = None
+        self._parts_received = 0
         self.raw = False
         self.chunk_timeout = CHUNK_TIMEOUT
 
@@ -788,7 +802,15 @@ class QRHost(Host):
     async def scan(self, raw=True, chunk_timeout=CHUNK_TIMEOUT):
         self.raw = raw
         self.chunk_timeout = chunk_timeout
-        self._start_scanner()
+        try:
+            self._start_scanner()
+        except Exception:
+            # _start_scanner() can fail after partially arming the scanner
+            # (uart error, failed start command): stop it so a failed scan
+            # can't leave the scanner running - the cleanup below only runs
+            # after the loop, not on scanner startup failure
+            self.stop_scanning()
+            raise
         # clear the data
         with open(self.tmpfile, "wb") as f:
             pass
@@ -799,6 +821,7 @@ class QRHost(Host):
         self.cancelled = False
         self.animated = False
         self.parts = None
+        self._parts_received = 0
         self.bcur = False
         self.bcur2 = False
         self.decoder = FileURDecoder(self.path)
@@ -812,6 +835,7 @@ class QRHost(Host):
         if self.parts is not None:
             del self.parts
             self.parts = None
+        self._parts_received = 0
         del self.decoder
         self.decoder = None
         gc.collect()
@@ -921,7 +945,16 @@ class QRHost(Host):
 
     def process_bcur2(self, f):
         gc.collect()
-        if self.decoder.read_part(f):
+        try:
+            complete = self.decoder.read_part(f)
+        except (ValueError, AssertionError):
+            # an untrusted/forged UR header trips the decoder's asserts or
+            # raises ValueError mid-parse: treat it as invalid part data
+            # (stop the scan, HostError) instead of letting a raw traceback
+            # kill the scan screen
+            self.stop_scanning()
+            raise HostError("QR part data invalid")
+        if complete:
             self._stop_scanner()
             fname = self.path + "/data.txt"
             with self.decoder.result() as b:
@@ -969,10 +1002,12 @@ class QRHost(Host):
                 # allocate stuff
                 self.animated = True
                 self.parts = [None] * n
+                self._parts_received = 0
                 fname = "%s/p%d.txt" % (self.path, m - 1)
                 with open(fname, "wb") as fout:
                     read_write(f, fout)
                 self.parts[m - 1] = fname
+                self._parts_received += 1
                 self.bcur_hash = hsh
                 return False
             # failed - not animated, just unfortunately similar data
@@ -988,6 +1023,9 @@ class QRHost(Host):
         fname = "%s/p%d.txt" % (self.path, m - 1)
         with open(fname, "wb") as fout:
             fout.write(f.read())
+        if self.parts[m - 1] is None:
+            # re-sent parts must not count twice
+            self._parts_received += 1
         self.parts[m - 1] = fname
         # all have non-zero len
         if None not in self.parts:
@@ -1005,8 +1043,10 @@ class QRHost(Host):
             return False
 
     def process_normal(self, f):
-        # check if it starts with pMofN
-        chunk, char = read_until(f, b" ", max_len=10, return_on_max_len=True)
+        # check if it starts with pMofN; the window must fit the longest
+        # legitimate token (MAX_PART_TOKEN_LEN) or a >=1000-part stream is
+        # truncated and mistaken for a complete single code
+        chunk, char = read_until(f, b" ", max_len=MAX_PART_TOKEN_LEN, return_on_max_len=True)
         chunk = chunk or b""
         if char is None:
             if not self.animated:
@@ -1027,10 +1067,12 @@ class QRHost(Host):
                     # allocate stuff
                     self.animated = True
                     self.parts = [None] * n
+                    self._parts_received = 0
                     fname = "%s/p%d.txt" % (self.path, m - 1)
                     with open(fname, "wb") as fout:
                         read_write(f, fout)
                     self.parts[m - 1] = fname
+                    self._parts_received += 1
                     return False
                 # failed - not animated, just unfortunately similar data
                 except:
@@ -1054,6 +1096,9 @@ class QRHost(Host):
         fname = "%s/p%d.txt" % (self.path, m - 1)
         with open(fname, "wb") as fout:
             read_write(f, fout)
+        if self.parts[m - 1] is None:
+            # re-sent parts must not count twice
+            self._parts_received += 1
         self.parts[m - 1] = fname
         # all have non-zero len
         if None not in self.parts:
@@ -1074,8 +1119,14 @@ class QRHost(Host):
         m, n = prefix[1:].split(b"of")
         m = int(m)
         n = int(n)
-        if n < m or m < 0 or n < 0:
+        if n < m or m < 1 or n < 1:
+            # pMofN is 1-based: m=0 would alias parts[-1] and complete a
+            # scan from a single bogus file
             raise HostError("Invalid prefix")
+        if n > MAX_PARTS:
+            # untrusted part count; would allocate a huge parts list
+            # (n >= m, so this caps the part index too)
+            raise HostError("Too many QR parts")
         return m, n
 
     async def get_data(self, raw=True, chunk_timeout=CHUNK_TIMEOUT):
@@ -1132,9 +1183,11 @@ class QRHost(Host):
     @property
     def progress(self):
         """
-        Returns progress
-        - either as a number between 0 and 1
-        - or a list of True False for checkboxes
+        Returns progress as a number between 0 and 1. O(1) like the bcur2
+        path (decoder.progress): computed from the tracked part count, never
+        by scanning the parts list — a single forged p1of10000 frame
+        (MAX_PARTS accepts it) must not be able to cost an O(n) list rebuild
+        on every ~30 ms GUI tick.
         """
         if self.bcur2 and self.decoder:
             return self.decoder.progress
@@ -1142,4 +1195,4 @@ class QRHost(Host):
             return 1
         if not self.animated:
             return 0
-        return [part is not None for part in self.parts]
+        return round(self._parts_received / len(self.parts), 2)
