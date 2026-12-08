@@ -1,0 +1,58 @@
+# M5Stack Tab5 (ESP32-P4)
+
+# 32 MiB de PSRAM octal (modo 8 linhas) a 200 MHz. O P4 assume 16 linhas por
+# default; a Tab5 usa 8.
+#
+# 200 MHz: no port standalone da Tab5 o default antigo (20 MHz) causava
+# underrun continuo do scanout DSI do painel 720x1280 ("can't fetch data from
+# external memory fast enough") e uma linha andando no painel. No IDF 5.5.5 o
+# 200 MHz ja e o default do SPIRAM_SPEED e nao depende mais de features
+# experimentais; IDF_EXPERIMENTAL_FEATURES era o gate no IDF 5.5.1 e aqui e
+# inerte (so torna opcoes experimentais visiveis). Mantidos explicitos por
+# paridade com o port standalone.
+#
+# Caveat: SPIRAM_USE_8LINE_MODE e simbolo sem prompt no Kconfig do IDF, e o
+# kconfiglib descarta valores de usuario para simbolos sem prompt -- o port
+# standalone roda nesse cenario (valor efetivamente n) e o PSRAM funciona.
+# Confirmar em hardware na fase de build/flash.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_USE_8LINE_MODE=y
+CONFIG_SPIRAM_SPEED_200M=y
+CONFIG_IDF_EXPERIMENTAL_FEATURES=y
+
+# Firmware executa da PSRAM (XIP). O painel MIPI-DSI escreve o framebuffer em
+# PSRAM por DMA. Sem FETCH_INSTRUCTIONS/RODATA o esp_lcd_dpi entrega bandas e
+# linhas fantasma no painel de varredura continua -- mesmo padrao da
+# Waveshare 4.3-C.
+CONFIG_SPIRAM_XIP_FROM_PSRAM=y
+CONFIG_SPIRAM_FETCH_INSTRUCTIONS=y
+CONFIG_SPIRAM_RODATA=y
+
+# A flash da placa e de 16 MB; modo QIO, como no sdkconfig.p4 e na Waveshare.
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+
+# Perfil de desenvolvimento: sem Secure Boot, sem flash encryption, nenhum
+# eFuse queimado. Nao alterar sem decisao explicita.
+CONFIG_SECURE_BOOT=n
+CONFIG_SECURE_FLASH_ENC_ENABLED=n
+
+# Tabela de particoes propria: 6 MB de app factory + vfs de ~10 MB (veja
+# partitions.csv). O caminho do partitions.csv vem do mpconfigboard.cmake: o
+# ESP-IDF resolve caminhos relativos a partir de ports/esp32 do MicroPython,
+# nao deste board.
+CONFIG_PARTITION_TABLE_CUSTOM=y
+
+# --- Cache L2 ---
+#
+# Mesma configuracao da Waveshare P4: linhas de 128 B fazem rajadas maiores
+# no barramento da PSRAM (o gargalo do DSI e a escrita na PSRAM atraves da
+# cache, nao o desenho em si); os 128 KB a mais saem da SRAM interna, que tem
+# folga.
+CONFIG_CACHE_L2_CACHE_256KB=y
+CONFIG_CACHE_L2_CACHE_LINE_128B=y
+
+# Panic com 2 s de atraso antes do reboot automatico (default 0): da tempo do
+# backtrace sair antes do proximo boot. Util em crash-loop, em placa selada
+# onde nao e facil interromper o ciclo de reboot.
+CONFIG_ESP_SYSTEM_PANIC_REBOOT_DELAY_SECONDS=2
