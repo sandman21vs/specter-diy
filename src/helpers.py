@@ -170,12 +170,30 @@ def load_apps(module="apps", whitelist=None, blacklist=None):
     return apps
 
 def a2b_base64_stream(sin, sout):
+    # Tolerate line-wrapped input (76-column base64 as produced by the
+    # `base64` CLI / desktop tools / phone apps — a realistic SD-host feeder
+    # for `sign cHNi…` PSBTs): drop whitespace and decode only complete
+    # 4-char groups, carrying the remainder between windows. Memory stays
+    # bounded (one window + 3 carry chars), the stream is never read whole.
     l = 0
+    buf = b""
     while True:
-        chunk = sin.read(64).strip() # 16 chunks 4 chars each
+        chunk = sin.read(64)
         if len(chunk) == 0:
+            # a tail that is not a full 4-char group is invalid base64: fail
+            # loudly instead of decoding a partial group silently
+            if len(buf) % 4 != 0:
+                raise ValueError("Invalid base64 length")
+            if len(buf) > 0:
+                l += sout.write(a2b_base64(buf))
             break
-        l += sout.write(a2b_base64(chunk))
+        # strip line wraps; the base64 alphabet contains no whitespace
+        buf += chunk.replace(b"\r", b"").replace(b"\n", b"") \
+            .replace(b" ", b"").replace(b"\t", b"")
+        n = len(buf) // 4 * 4
+        if n > 0:
+            l += sout.write(a2b_base64(buf[:n]))
+            buf = buf[n:]
     return l
 
 def b2a_base64_stream(sin, sout):

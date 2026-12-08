@@ -7,3 +7,4 @@ from .test_helpers import *
 from .test_pin_boundary import *
 from .test_keystore_hardening import *
 from .test_unlock_hosts import *
+from .test_base64_stream import *
