@@ -83,3 +83,57 @@ class TestCryptoPsbtEncoderBinaryStream(TestCase):
             part = enc[0]
             self.assertTrue(type(part) is str, "part type %r != str" % (type(part),))
             self.assertTrue(part.startswith("p1of"), "part %r lacks p1ofN prefix" % (part[:8],))
+
+
+class TestCryptoPsbtEncoderLargeRoundtrip(TestCase):
+    """Large-payload (multipart) QR round-trip through FileURDecoder.
+
+    Ported from SOURCE (tab5-esp tab5/tests/test_qrencoder.py:45-49
+    test_large_payload), rewritten on TARGET's FileURDecoder: SOURCE's
+    round-trips feed URDecoder.process_part, but TARGET's QR flow hands parts
+    to FileURDecoder.read_part and reassembles via result() -- the path
+    test_host_prefix.TestBcur2EndToEnd exercises end to end. The small-payload
+    case is already covered there; this adds the multipart (>= 3 parts) case
+    that only a large payload produces. The encoder wraps the payload in a cbor
+    byte-string header (microur/encoder.py:25-26), so the reassembled bytes are
+    cbor.encode_uint(len(data), CBOR_BYTES) + data.
+    """
+
+    def setUp(self):
+        self.path = "testdir/qr_roundtrip"
+        _cleanup(self.path)
+        _mkdirs(self.path)
+
+    def tearDown(self):
+        _cleanup(self.path)
+
+    def _parts(self, data, part_len=300):
+        # Real UR:CRYPTO-PSBT wire parts for `data` -- test_host_prefix's
+        # _bcur2_parts pattern, replicated (parts encoded to bytes because
+        # FileURDecoder.read_part consumes a binary stream). The encoder needs
+        # a real tempfile path: QREncoder.__init__ opens it for writing and
+        # __enter__ reopens it for reading (FILE_MODE).
+        with open(self.path + "/qrtmp.in", "wb") as f:
+            f.write(data)
+        with open(self.path + "/qrtmp.in", "rb") as fin:
+            enc = CryptoPSBTEncoder(
+                fin, part_len=part_len, tempfile=self.path + "/qrtmp"
+            )
+        with enc:
+            return [enc[i].encode() for i in range(len(enc))]
+
+    def test_large_payload_multipart_roundtrip(self):
+        from microur.decoder import FileURDecoder
+        from microur.util import cbor
+
+        data = b"psbt" + bytes(range(256)) * 4  # 1028 bytes -> >= 3 parts
+        parts = self._parts(data)
+        self.assertTrue(len(parts) >= 3, "expected >= 3 parts, got %d" % len(parts))
+        decoder = FileURDecoder(self.path)
+        for p in parts:
+            decoder.read_part(BytesIO(p))
+        self.assertTrue(decoder.is_complete)
+        with decoder.result() as res:
+            out = res.read()
+        expected = cbor.encode_uint(len(data), cbor.CBOR_BYTES) + data
+        self.assertEqual(out, expected)

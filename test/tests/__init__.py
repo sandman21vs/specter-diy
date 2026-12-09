@@ -20,3 +20,5 @@ from .test_ur_encoder import *
 from .test_host_prefix import *
 from .test_back_button_retention import *
 from .test_layout_geometry import *
+from .test_no_prng_import import *
+from .test_lvqr_module import *
