@@ -16,7 +16,7 @@ import platform
 #
 # TestMnemonicImportStripping WAS deferred here ("maybe_import_mnemonic()/
 # import_mnemonic() build MnemonicPrompt lvgl screens, which block headless").
-# Commit 4af835e made the runner GUI-capable (display init before the tests
+# Commit 428335e made the runner GUI-capable (display init before the tests
 # package imports), so it is now ported -- see the class at the bottom of this
 # file. SOURCE's teardown (display.del_async / display.update, Tab5-only) is
 # adapted to this binding's obj.delete_async() + display.update().
@@ -257,7 +257,7 @@ class TestMnemonicImportStripping(unittest.TestCase):
 
     Ported from SOURCE (tab5-esp tab5/tests/test_low_fixes.py:177-291). The
     deferral this replaces ("MnemonicPrompt blocks headless") is retired by
-    commit 4af835e (GUI-capable runner). TARGET's fix is present:
+    commit 428335e (GUI-capable runner). TARGET's fix is present:
     maybe_import_mnemonic strips at src/specter.py:738 and import_mnemonic at
     :326. Adaptations: the display is initialized by the runner (init_styles
     guarded in setUp); screens tear down with obj.delete_async() (this binding

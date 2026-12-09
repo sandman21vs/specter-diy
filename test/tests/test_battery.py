@@ -4,7 +4,7 @@ import unittest
 # Ported from the standalone Tab5 port's tab5/tests/test_battery.py (SOURCE
 # platform_tab5.py power section). The pure-math and injected-read tests run
 # headless here; the LVGL widget tests are now ported headless as well (commit
-# 4af835e made the runner GUI-capable -- see TestBatteryWidget at the bottom of
+# 428335e made the runner GUI-capable -- see TestBatteryWidget at the bottom of
 # this file), and the real INA226/PI4IOE2 reads remain for on-device
 # verification (checklist in the Phase 3b commit).
 #
@@ -182,7 +182,7 @@ class TestGetBatteryStatus(unittest.TestCase):
         self.assertEqual(get_battery_status(), (None, None))
 
 
-# TestBatteryWidget IS now ported: commit 4af835e made the runner GUI-capable
+# TestBatteryWidget IS now ported: commit 428335e made the runner GUI-capable
 # (display init before the tests package imports), retiring the earlier "LVGL
 # screen instantiation blocks headless" deferral. Ported from SOURCE
 # (tab5-esp tab5/tests/test_battery.py:171-233). TARGET's contract is

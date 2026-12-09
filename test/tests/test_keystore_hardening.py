@@ -124,7 +124,7 @@ class TestPinMinLength(TestCase):
 
     Ported from SOURCE (tab5-esp tab5/tests/test_keystore_hardening.py:113-183).
     The deferral this replaces ("no GUI-capable runner") is retired by commit
-    4af835e: run_tests.py initializes the display before importing the tests
+    428335e: run_tests.py initializes the display before importing the tests
     package, so PinScreen constructs headless at 480x800. Adaptations: the
     display is already initialized by the runner; screens load with
     lv.screen_load and tear down with obj.delete_async() (this binding has no

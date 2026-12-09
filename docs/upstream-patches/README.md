@@ -1,7 +1,7 @@
 # Validated upstream patches for `f469-disco`
 
 Three security-hardening patches for the `f469-disco` submodule, ported from the
-SOURCE repo (`/home/oc2/tab5-esp`, tree `tab5/`) and validated against this
+SOURCE repo (`tab5-esp`, tree `tab5/`) and validated against this
 repo's unix harness. They close triage gaps **G8** (secp256k1 hardening),
 **G9** (uhashlib pbkdf2 argument validation) and **G10** (bcur short-payload
 decode). The fixes belong upstream (the f469-disco project), so they ship here
@@ -412,7 +412,7 @@ index 7df2891..606dfbc 100644
   `tab5/tests/test_secp_hardening.py` — 16 tests, added by `53c24dc18`,
   extended by `127622bb7`/`a83a61ccd`/`a9ad4a010`;
   `tab5/tests/test_bcur_short.py` — 8 tests, added by `53c24dc18`) into a
-  scratch dir outside the repo (`/tmp/opencode/patches/`, never into
+  scratch dir outside the repo (never into
   `test/tests/`).
 - The scratch runner mirrors `test/run_tests.py`'s `sys.path` setup (absolute
   paths: `src`, `f469-disco/libs/common`, embit src, `libs/unix`,

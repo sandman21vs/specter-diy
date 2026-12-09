@@ -3,7 +3,7 @@
 Ported from SOURCE (tab5-esp tab5/tests/test_layout.py:68-198): the
 "fixed-y under a variable-height title/note" hazard -- every widget anchored
 below the title must stay clear of a multi-line note or a wrapped
-(user-controlled) title. The unix harness runs real LVGL (commit 4af835e inits
+(user-controlled) title. The unix harness runs real LVGL (commit 428335e inits
 the display before the tests package imports), so actual geometry is asserted
 at 480x800.
 

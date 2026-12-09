@@ -13,7 +13,7 @@ import platform
 # The companion SOURCE test TestBackupMnemonicReinit (backup.py must route
 # mnemonic restore through the root set_mnemonic flow so init_apps() re-runs)
 # WAS deferred here ("backup.process_host_command builds Prompt/MnemonicTable
-# lvgl screens, which block headless"). Commit 4af835e made the runner
+# lvgl screens, which block headless"). Commit 428335e made the runner
 # GUI-capable, so it is now ported -- see the class at the bottom of this
 # file. SOURCE's teardown (display.del_async, Tab5-only) is adapted to this
 # binding's obj.delete_async(); the screen-building fix is verified here
@@ -113,7 +113,7 @@ class TestBackupMnemonicReinit(unittest.TestCase):
 
     Ported from SOURCE (tab5-esp tab5/tests/test_wallet_backup_fixes.py:104-207).
     The deferral this replaces ("Prompt/MnemonicTable block headless") is
-    retired by commit 4af835e (GUI-capable runner). TARGET's fix is present:
+    retired by commit 428335e (GUI-capable runner). TARGET's fix is present:
     apps/backup.py:33-41 routes the restore through
     communicate(b"set_mnemonic ...") -> the root flow -> Specter.set_mnemonic
     -> init_apps(). Adaptations: the display is initialized by the runner
