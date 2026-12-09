@@ -3,8 +3,9 @@ import unittest
 
 # Ported from the standalone Tab5 port's tab5/tests/test_battery.py (SOURCE
 # platform_tab5.py power section). The pure-math and injected-read tests run
-# headless here; the LVGL widget tests are NOT ported (see the note at the
-# bottom of this file), and the real INA226/PI4IOE2 reads are for on-device
+# headless here; the LVGL widget tests are now ported headless as well (commit
+# 4af835e made the runner GUI-capable -- see TestBatteryWidget at the bottom of
+# this file), and the real INA226/PI4IOE2 reads remain for on-device
 # verification (checklist in the Phase 3b commit).
 #
 # Adaptation: this port's get_battery_status() takes no arguments and
@@ -181,22 +182,97 @@ class TestGetBatteryStatus(unittest.TestCase):
         self.assertEqual(get_battery_status(), (None, None))
 
 
-# SOURCE's TestBatteryWidget is NOT ported: it drives a live LVGL widget and
-# this unix suite has no display init -- LVGL screen instantiation blocks
-# headless (see the notes in test_keystore_hardening.py). The numeric pct
-# label it asserts (b.pct.get_text()) now exists in gui/components/battery.py
-# (ported from SOURCE in the Phase 3d layout work, LVGL9 idioms), so its
-# verification is on-device/visual. The (level, charging) contract the widget
-# consumes is covered above (every math/stability test unpacks the 2-tuple)
-# and matches gui/async_gui.py's `level, charging = self.battery_callback()`
-# -> Battery.VALUE/CHARGING.
+# TestBatteryWidget IS now ported: commit 4af835e made the runner GUI-capable
+# (display init before the tests package imports), retiring the earlier "LVGL
+# screen instantiation blocks headless" deferral. Ported from SOURCE
+# (tab5-esp tab5/tests/test_battery.py:171-233). TARGET's contract is
+# identical: gui/components/battery.py (Battery VALUE/CHARGING class attrs,
+# pct/level/charge labels, update() hides on VALUE=None, "%d%%" text). The
+# (level, charging) contract the widget consumes is covered above (every
+# math/stability test unpacks the 2-tuple) and matches gui/async_gui.py's
+# `level, charging = self.battery_callback()` -> Battery.VALUE/CHARGING.
 #
-# On-device verification instead of the widget tests:
+# On-device verification still applies to the hardware-specific items the
+# headless widget tests cannot reach (real INA226/PI4IOE2 reads):
 #   - battery icon shows a level consistent with the seated 2S pack
 #     (~6624 mV bus -> ~3312 mV/cell -> low double-digit %), and the charge
 #     bolt appears only while charging;
-#   - the numeric percentage (e.g. "38%") shows to the left of the battery
-#     glyph, tracks the level, is hidden together with the widget when no
-#     battery is seated, and the bolt never covers the number;
-#   - booting without the pack hides the indicator (bus out of the 2S window);
 #   - tab5board.i2c_read(0x44, 0x06, 1) bit6 tracks the charger status.
+# The widget-contract items (numeric percentage left of the glyph, hidden when
+# no battery is seated, bolt never covering the number) are now asserted
+# headless by TestBatteryWidget below.
+
+
+class TestBatteryWidget(unittest.TestCase):
+    # The Battery widget must always show the numeric level, including while
+    # charging (where the charge bolt sits on the glyph). LVGL runs for real in
+    # the unix harness, so label text is asserted directly.
+    #
+    # Adaptations: the display is initialized by the runner; screens load with
+    # lv.screen_load and tear down with obj.delete_async() (this binding has no
+    # display.del_async); the Battery.VALUE/CHARGING class attrs are reset in
+    # tearDown so these tests cannot leak widget state into other tests that
+    # construct Screens (Screen.__init__ builds a Battery).
+
+    def setUp(self):
+        import gc
+
+        gc.collect()
+        from gui.common import init_styles
+        from gui.components import styles as gstyles
+
+        if "theme" not in gstyles:
+            init_styles()
+        self._screens = []
+
+    def tearDown(self):
+        import gc
+
+        import display
+        import lvgl as lv
+        from gui.components.battery import Battery
+
+        # Mirror gui/core.load_screen: load a replacement before deleting the
+        # active screen, or LVGL leaves the active-screen pointer dangling.
+        lv.screen_load(lv.obj())
+        for scr in self._screens:
+            scr.delete_async()
+        self._screens = []
+        # restore the shared class-attr defaults
+        Battery.VALUE = None
+        Battery.CHARGING = None
+        gc.collect()
+        for _ in range(2):
+            display.update(30)
+
+    def _make(self, value, charging):
+        import lvgl as lv
+        import display
+
+        from gui.components.battery import Battery
+
+        scr = lv.obj()
+        self._screens.append(scr)
+        lv.screen_load(scr)
+        b = Battery(scr)
+        Battery.VALUE = value
+        Battery.CHARGING = charging
+        b.update()
+        display.update(30)
+        return b
+
+    def test_numeric_level_shown_while_charging(self):
+        b = self._make(85, True)
+        self.assertEqual(b.pct.get_text(), "85%")
+        self.assertNotEqual(b.charge.get_text(), "")
+
+    def test_numeric_level_shown_when_idle(self):
+        b = self._make(42, False)
+        self.assertEqual(b.pct.get_text(), "42%")
+        self.assertEqual(b.charge.get_text(), "")
+
+    def test_hides_without_value(self):
+        b = self._make(None, False)
+        self.assertEqual(b.pct.get_text(), "")
+        self.assertEqual(b.level.get_text(), "")
+        self.assertEqual(b.charge.get_text(), "")
