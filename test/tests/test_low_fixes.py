@@ -11,12 +11,15 @@ import platform
 # bounded USB staging.
 #
 # Not ported from SOURCE's test_low_fixes.py:
-# - TestMnemonicImportStripping: maybe_import_mnemonic()/import_mnemonic()
-#   build MnemonicPrompt lvgl screens, which block headless in the unix
-#   harness, and the SOURCE teardown deletes screens via display.del_async /
-#   display.update (Tab5-only). Verify the stripping on-device.
 # - TestScanStartFailure / TestBcur2ForgedHeader: the Tab5 camera stack
 #   (hosts/qr_transport.py) does not exist in this port.
+#
+# TestMnemonicImportStripping WAS deferred here ("maybe_import_mnemonic()/
+# import_mnemonic() build MnemonicPrompt lvgl screens, which block headless").
+# Commit 4af835e made the runner GUI-capable (display init before the tests
+# package imports), so it is now ported -- see the class at the bottom of this
+# file. SOURCE's teardown (display.del_async / display.update, Tab5-only) is
+# adapted to this binding's obj.delete_async() + display.update().
 
 
 def _cleanup(path):
@@ -246,3 +249,138 @@ class TestUsbPendingCap(unittest.TestCase):
         res = host.read_to_file()
         self.assertEqual(res, self.DIR + "/data")
         self.assertEqual(host._data_len, 0)
+
+
+class TestMnemonicImportStripping(unittest.TestCase):
+    """Scanned mnemonic payloads may carry a trailing newline: the binary and
+    numeric import paths must strip it before decoding.
+
+    Ported from SOURCE (tab5-esp tab5/tests/test_low_fixes.py:177-291). The
+    deferral this replaces ("MnemonicPrompt blocks headless") is retired by
+    commit 4af835e (GUI-capable runner). TARGET's fix is present:
+    maybe_import_mnemonic strips at src/specter.py:738 and import_mnemonic at
+    :326. Adaptations: the display is initialized by the runner (init_styles
+    guarded in setUp); screens tear down with obj.delete_async() (this binding
+    has no display.del_async); SOURCE's _make_specter wiring is ported
+    minimally (FakeGui/FakeKeystore/RecordingApp) so communicate()/init_apps()
+    resolve. The fix under test is the strip; the wiring only makes the two
+    import entry points reachable headless.
+    """
+
+    DIR = "testdir/mnemonic_strip"
+
+    class FakeKeystore:
+        def __init__(self):
+            self.mnemonic = None
+            self.mnemonics = []
+
+        def set_mnemonic(self, mnemonic, password=""):
+            self.mnemonic = mnemonic
+            self.mnemonics.append(mnemonic)
+
+    class RecordingApp:
+        def init(self, keystore, network, show_loader, communicate):
+            pass
+
+    def setUp(self):
+        gc.collect()
+        _cleanup(self.DIR)
+        from gui.common import init_styles
+        from gui.components import styles
+
+        if "theme" not in styles:
+            init_styles()
+        self._screens = []
+
+    def tearDown(self):
+        import display
+        import lvgl as lv
+
+        # Mirror gui/core.load_screen: load the replacement before deleting the
+        # active screen (the recorded MnemonicPrompt was never loaded by the
+        # fake show_fn, but deleting without a replacement is still unsafe).
+        lv.screen_load(lv.obj())
+        for scr in self._screens:
+            scr.delete_async()
+        self._screens = []
+        _cleanup(self.DIR)
+        gc.collect()
+        for _ in range(2):
+            display.update(30)
+
+    def _make_specter(self, ks):
+        from specter import Specter
+
+        class FakeGui:
+            background = None
+            show_loader = lambda title=None: None
+
+        specter = Specter(
+            gui=FakeGui(),
+            keystores=[],
+            hosts=[],
+            apps=[self.RecordingApp()],
+            settings_path=self.DIR + "/specter",
+        )
+        specter.keystore = ks
+        return specter
+
+    def test_maybe_import_binary_trailing_newline(self):
+        # 16-byte entropy + "\n" is 17 bytes: pre-fix that fell out of the
+        # valid entropy lengths (ValueError -> HostError); post-fix it strips
+        # and imports
+        import asyncio
+
+        from embit import bip39
+
+        ks = self.FakeKeystore()
+        specter = self._make_specter(ks)
+
+        async def show_fn(scr):
+            self._screens.append(scr)
+            return True
+
+        stream = BytesIO(b"\x01" * 16 + b"\n")
+        asyncio.run(specter.maybe_import_mnemonic(stream, show_fn=show_fn))
+        self.assertEqual(ks.mnemonics, [bip39.mnemonic_from_bytes(b"\x01" * 16)])
+
+    def test_import_mnemonic_numeric_trailing_newline(self):
+        # a numeric (digital) payload + "\n" pre-fix fell through to the text
+        # branch and raised SpecterError; post-fix it imports
+        import asyncio
+
+        from embit import bip39
+
+        ks = self.FakeKeystore()
+        specter = self._make_specter(ks)
+
+        class FakeHost:
+            button = "USB"
+            is_enabled = True
+
+            async def get_data(self, raw=False, chunk_timeout=0.1):
+                return BytesIO(b"0001" * 12 + b"\n")
+
+        host = FakeHost()
+        screens = self._screens
+
+        class FakeGui:
+            background = None
+            show_loader = lambda title=None: None
+
+            async def menu(self, *args, **kwargs):
+                return host
+
+            def show_screen(self, popup=True):
+                async def show_fn(scr):
+                    screens.append(scr)
+                    return True
+
+                return show_fn
+
+        specter.gui = FakeGui()
+        specter.hosts = [host]
+
+        asyncio.run(specter.import_mnemonic())
+        expected = " ".join([bip39.WORDLIST[1]] * 12)
+        self.assertEqual(ks.mnemonics, [expected])

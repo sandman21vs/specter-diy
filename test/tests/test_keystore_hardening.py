@@ -118,13 +118,95 @@ class TestPinDerivation(TestCase):
         self.assertEqual(ks.enc_secret, enc_secret)
 
 
-# TestPinMinLength (the PinScreen minimum-length GUI tests) is intentionally
-# NOT ported: it drives lvgl screens and needs a GUI-capable runner (the
-# SOURCE suite initializes udisplay/LVGL before importing its tests). This
-# unix suite has no display init, so those tests cannot run here yet. The
-# MIN_PIN_LENGTH constant and the PinScreen min_length plumbing are still
-# ported (keystore/ram.py, gui/screens/input.py); revisit when the unix suite
-# grows a GUI-capable runner.
+class TestPinMinLength(TestCase):
+    """PinScreen enforces a minimum length when setting a PIN, but still allows
+    unlocking with an existing (possibly shorter) PIN.
+
+    Ported from SOURCE (tab5-esp tab5/tests/test_keystore_hardening.py:113-183).
+    The deferral this replaces ("no GUI-capable runner") is retired by commit
+    4af835e: run_tests.py initializes the display before importing the tests
+    package, so PinScreen constructs headless at 480x800. Adaptations: the
+    display is already initialized by the runner; screens load with
+    lv.screen_load and tear down with obj.delete_async() (this binding has no
+    display.del_async); the vendored TestCase has no assertGreaterEqual, so the
+    MIN_PIN_LENGTH floor uses assertTrue with a comparison.
+    """
+
+    def setUp(self):
+        import gc
+
+        gc.collect()
+        from gui.common import init_styles
+        from gui.components import styles
+
+        # Re-initializing while earlier tests' LVGL objects are alive dangles
+        # their raw style pointers; skip when styles already exist.
+        if "theme" not in styles:
+            init_styles()
+        self._screens = []
+
+    def tearDown(self):
+        import gc
+
+        import display
+        import lvgl as lv
+
+        # Mirror gui/core.load_screen: load the replacement before deleting the
+        # active screen, or LVGL leaves the active-screen pointer dangling.
+        lv.screen_load(lv.obj())
+        for scr in self._screens:
+            scr.delete_async()
+        self._screens = []
+        gc.collect()
+        for _ in range(2):
+            display.update(30)
+
+    def show(self, scr):
+        import display
+        import lvgl as lv
+
+        self._screens.append(scr)
+        lv.screen_load(scr)
+        for _ in range(2):
+            display.update(30)
+        return scr
+
+    def test_too_short_pin_rejected(self):
+        from gui.screens import PinScreen
+        from keystore.ram import MIN_PIN_LENGTH
+
+        self.assertTrue(MIN_PIN_LENGTH >= 4)
+        scr = self.show(PinScreen(min_length=MIN_PIN_LENGTH))
+        scr.pin.set_text("123")  # shorter than MIN_PIN_LENGTH
+        scr.submit()
+        self.assertTrue(scr.waiting)  # not released to the caller
+        self.assertIn("at least", scr.warning.get_text())
+
+    def test_empty_pin_rejected(self):
+        from gui.screens import PinScreen
+        from keystore.ram import MIN_PIN_LENGTH
+
+        scr = self.show(PinScreen(min_length=MIN_PIN_LENGTH))
+        scr.submit()  # empty input
+        self.assertTrue(scr.waiting)
+
+    def test_pin_at_minimum_accepted(self):
+        from gui.screens import PinScreen
+        from keystore.ram import MIN_PIN_LENGTH
+
+        scr = self.show(PinScreen(min_length=MIN_PIN_LENGTH))
+        scr.pin.set_text("1" * MIN_PIN_LENGTH)  # exactly the minimum
+        scr.submit()
+        self.assertFalse(scr.waiting)  # released
+
+    def test_unlock_mode_allows_short_pin(self):
+        """get_pin leaves min_length at 0, so an existing short PIN still unlocks."""
+        from gui.screens import PinScreen
+
+        scr = self.show(PinScreen())  # default min_length=0
+        scr.pin.set_text("123")
+        scr.submit()
+        self.assertFalse(scr.waiting)
 
 
 class TestWipeFailure(TestCase):
