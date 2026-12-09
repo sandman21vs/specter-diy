@@ -11,6 +11,15 @@ class Menu(Screen):
         super().__init__()
         y = y0
         self.title = add_label(title, style="title", scr=self)
+        # y0 assumes a one-line title (its bottom + the note's 5px offset and
+        # the 4px page gap). A long (user-controlled, e.g. wallet name) title
+        # wraps: push the page below the note's actual bottom. LVGL9 defers
+        # layout, so resolve the title's wrapped height before reading it back
+        # (the codebase idiom -- cf. prompt.py warning placement / common.py
+        # center_button_label); a fresh WRAP label reads back y=0 h=0 until then.
+        self.title.update_layout()
+        if self.title.get_y() + self.title.get_height() + 9 > y:
+            y = self.title.get_y() + self.title.get_height() + 9
         if note is not None:
             self.note = add_label(note, style="hint", scr=self)
             self.note.align_to(self.title, lv.ALIGN.OUT_BOTTOM_MID, 0, 5)

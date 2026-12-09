@@ -11,60 +11,22 @@ This file is the widget-level complement to test_layout_seam.py, which pins
 the board-aware HOR_RES/VER_RES *expressions* at the 480x800 anchor; this file
 asserts the *laid-out* geometry. test_layout_seam.py is not modified.
 
-PORTED (8 tests, green on TARGET):
-  TestPromptLayout        x2  (page below note / below title)
-  TestMenuLayout          x1  (short-title page position)
-  TestInputScreensLayout  x4  (ta y == 170; ta below a long note)
-  TestDevSettingsLayout   x1  (usb_switch below a long note)
+PORTED (14 tests, green on TARGET):
+  TestPromptLayout          x2  (page below note / below title)
+  TestMnemonicPromptLayout  x2  (table below note / title+50 without note)
+  TestMnemonicScreenLayout  x1  (table below a multi-line note)
+  TestMenuLayout            x2  (short-title page position / wrapped-title push)
+  TestInputScreensLayout    x4  (ta y == 170; ta below a long note)
+  TestDevSettingsLayout     x1  (usb_switch below a long note)
+  TestWalletScreensLayout   x2  (policy below a wrapped title; note chained)
 
-NOT PORTED -- 6 SOURCE tests reveal TARGET behavioral gaps (FINDINGS). Each
-targets a layout fix that exists in SOURCE but is ABSENT from TARGET; per the
-port rules the src is not fixed here, so these tests are not added (they would
-keep the suite red). They are recorded below with evidence so the gaps are
-visible and the fixes can be ported later:
-
-  1. TestMnemonicPromptLayout.test_table_below_warning_note
-  2. TestMnemonicPromptLayout.test_table_position_without_note
-     SOURCE tab5/src/gui/screens/mnemonic.py:38-46 keeps the table on
-     `self.table` and anchors it below the note when present. TARGET
-     src/gui/screens/mnemonic.py:29-31 builds a LOCAL `table` (no self.table)
-     and always anchors it to the title (+50), ignoring the note. The SOURCE
-     tests read `scr.table`, so they error here with
-     "AttributeError: 'MnemonicPrompt' object has no attribute 'table'"
-     (verified headless). Gap: a multi-line import warning overlaps the table.
-
-  3. TestMnemonicScreenLayout.test_table_below_multiline_note
-     SOURCE tab5/src/gui/screens/mnemonic.py:16-28 keeps `self.note` and anchors
-     the table below it. TARGET src/gui/screens/mnemonic.py:15-20 uses a local
-     `lbl` note and anchors the table to the title (+30). The test reads
-     `scr.note`, so it errors with
-     "'NewMnemonicScreen' object has no attribute 'note'" (verified headless).
-     Gap: a multi-line note overlaps the table.
-
-  4. TestMenuLayout.test_page_below_wrapped_title
-     SOURCE tab5/src/gui/screens/menu.py:14-18 pushes the page below a wrapped
-     title's note bottom. TARGET src/gui/screens/menu.py:12-23 keeps
-     y = y0 + note_height regardless of the title's real height. Verified
-     headless with title="Wallet: "+"A"*60 (wraps to h=120): page.y=78 but
-     note.bottom=163 -- the page overlaps the note AND the title. Gap: a long
-     wallet name overlaps the menu page.
-
-  5. TestWalletScreensLayout.test_policy_below_wrapped_title
-     SOURCE tab5/src/apps/wallets/screens.py:142-143 anchors the policy label
-     below the (user-controlled, wrapping) title. TARGET
-     src/apps/wallets/screens.py:130 (_build_screen) places it at a fixed
-     y=75. Verified headless with name="A"*50 (title wraps, bottom=140):
-     policy.y=75 < 140 -- overlap. Gap: a long wallet name overlaps the policy.
-
-  6. TestWalletScreensLayout.test_wallet_screen_policy_and_note_chained
-     SOURCE tab5/src/apps/wallets/screens.py:30-31 anchors the policy below the
-     title. TARGET src/apps/wallets/screens.py:26 places it at a fixed y=55.
-     Verified headless with name="A"*50: policy.y=55 < title.bottom=140 --
-     overlap. Gap: same as (5) on the WalletScreen.
-
-All six are the same class of bug SOURCE fixed in the 2026-11 GUI overlap
-audit: absolute-y widgets under a variable-height (user-controlled) title/note.
-Port the corresponding src fixes, then these six tests can be added verbatim.
+The six mnemonic/menu/wallet tests were previously blocked by TARGET gaps
+(recorded in the 2026-11 port notes): TARGET lacked the five SOURCE overlap
+fixes they target. Those fixes are now ported -- MnemonicPrompt/MnemonicScreen
+keep self.table/self.note and anchor the table below the note, Menu pushes the
+page below a wrapped title, and the wallet screens anchor the policy (and the
+WalletScreen note) below the title -- mirroring SOURCE commit b747e3bb9
+(tab5-esp "fix(tab5): anchor content below notes to prevent overlaps").
 """
 
 import gc
@@ -142,9 +104,63 @@ class TestPromptLayout(_LayoutTestBase):
         self.assertEqual(scr.page.get_y(), _bottom(scr.title))
 
 
+class TestMnemonicPromptLayout(_LayoutTestBase):
+    def test_table_below_warning_note(self):
+        # The import-over-existing-key flow: a 4-line note with the REPLACE
+        # warning must not be covered by the mnemonic table.
+        from gui.screens.mnemonic import MnemonicPrompt
+
+        note = (
+            "Data looks like a standard mnemonic.\n"
+            "Do you want to use it?\n\n"
+            "WARNING: this will REPLACE your current wallet key."
+        )
+        scr = self.show(MnemonicPrompt(_mnemonic(), note=note))
+        # LVGL9 defers the table's align_to resolution (pump alone leaves
+        # get_y() at 0); force a layout pass before the read-back -- the same
+        # pattern the ported ta tests use.
+        scr.table.update_layout()
+        _pump()
+        self.assertTrue(scr.table.get_y() >= _bottom(scr.note))
+
+    def test_table_position_without_note(self):
+        from gui.screens.mnemonic import MnemonicPrompt
+
+        scr = self.show(MnemonicPrompt(_mnemonic()))
+        scr.table.update_layout()
+        _pump()
+        # unchanged layout: 50px below the title
+        self.assertEqual(
+            scr.table.get_y(), scr.title.get_y() + scr.title.get_height() + 50
+        )
+
+
+class TestMnemonicScreenLayout(_LayoutTestBase):
+    def test_table_below_multiline_note(self):
+        from gui.screens.mnemonic import NewMnemonicScreen
+
+        def generator(n):
+            return bip39.mnemonic_from_bytes(b"\x01" * (n * 4 // 3))
+
+        scr = self.show(
+            NewMnemonicScreen(
+                generator, bip39.WORDLIST, lambda m: m, note="line one\nline two"
+            )
+        )
+        scr.table.update_layout()
+        _pump()
+        self.assertTrue(scr.table.get_y() >= _bottom(scr.note))
+
+
 class TestMenuLayout(_LayoutTestBase):
-    # test_page_below_wrapped_title is NOT ported: TARGET lacks SOURCE's
-    # wrapped-title page push (see the module docstring, finding 4).
+    def test_page_below_wrapped_title(self):
+        # A long wallet name wraps the title: the page must clear the note.
+        from gui.screens.menu import Menu
+
+        scr = self.show(
+            Menu([(1, "Item")], title="Wallet: " + "A" * 60, note="note")
+        )
+        self.assertTrue(scr.page.get_y() >= _bottom(scr.note))
 
     def test_page_position_unchanged_for_short_title(self):
         from gui.screens.menu import Menu
@@ -200,6 +216,33 @@ class TestDevSettingsLayout(_LayoutTestBase):
         self.assertTrue(scr.usb_switch.get_y() >= _bottom(scr.note))
 
 
-# TestMnemonicPromptLayout, TestMnemonicScreenLayout and
-# TestWalletScreensLayout are NOT ported: TARGET lacks the corresponding
-# layout fixes (see the module docstring, findings 1-3 and 5-6).
+class TestWalletScreensLayout(_LayoutTestBase):
+    def test_policy_below_wrapped_title(self):
+        from apps.wallets.screens import ConfirmWalletScreen
+
+        keys = [
+            {
+                "canonical": "xpub661MyMwAqR3f" * 2,
+                "slip132": "zpub6vJxejsf" * 3,
+                "mine": True,
+                "is_nums": False,
+                "is_private": False,
+            }
+        ]
+        scr = self.show(ConfirmWalletScreen("A" * 50, "Native Segwit, 1-of-1", keys))
+        self.assertTrue(scr.policy.get_y() >= _bottom(scr.title))
+
+    def test_wallet_screen_policy_and_note_chained(self):
+        from apps.wallets.screens import WalletScreen
+
+        class FakeWallet:
+            name = "A" * 50
+            unused_recv = 0
+            policy = "Native Segwit, 1-of-1"
+
+            def get_address(self, idx, network=None, branch_index=0):
+                return ("bc1q" + "a" * 42), 20
+
+        scr = self.show(WalletScreen(FakeWallet(), "main"))
+        self.assertTrue(scr.policy.get_y() >= _bottom(scr.title))
+        self.assertTrue(scr.note.get_y() >= _bottom(scr.policy))

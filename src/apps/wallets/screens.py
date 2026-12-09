@@ -23,7 +23,11 @@ class WalletScreen(QRAlert):
         self.title.set_recolor(True)
         self.title.add_flag(lv.obj.FLAG.CLICKABLE)
         self.title.add_event_cb(on_release(self.rename), lv.EVENT.CLICKED, None)
-        self.policy = add_label(wallet.policy, y=55, style="hint", scr=self)
+        # The wallet name is user-controlled with no max length: a wrapped
+        # title would overlap absolute-y labels. Anchor below the title
+        # instead (keeps the previous position for a one-line title).
+        self.policy = add_label(wallet.policy, style="hint", scr=self)
+        self.policy.align_to(self.title, lv.ALIGN.OUT_BOTTOM_MID, 0, 4)
 
         self.message_style = lv.style_t()
         self.message_style.init()
@@ -34,8 +38,11 @@ class WalletScreen(QRAlert):
         # index
         self.branch_index = branch_index
         self.note = add_label(
-            "%s address #%d" % (self.prefix, self.idx), y=80, style="hint", scr=self
+            "%s address #%d" % (self.prefix, self.idx), style="hint", scr=self
         )
+        # Chain the note below the (now title-anchored) policy so a wrapped
+        # title pushes the whole stack down instead of overlapping it.
+        self.note.align_to(self.policy, lv.ALIGN.OUT_BOTTOM_MID, 0, 5)
         self.qr.align_to(self.note, lv.ALIGN.OUT_BOTTOM_MID, 0, 15)
         self.message.align_to(self.qr, lv.ALIGN.OUT_BOTTOM_MID, 0, 15)
 
@@ -127,7 +134,11 @@ class WalletScreen(QRAlert):
 
 # micropython doesn't support mixins :(
 def _build_screen(scr, policy, keys):
-    scr.policy = add_label("Policy: " + policy, y=75, scr=scr)
+    # The title (wallet name / "Add wallet ...?") is user-controlled with no
+    # max length: a wrapped title would overlap an absolute-y policy label.
+    # Anchor below the title (keeps the previous position for one line).
+    scr.policy = add_label("Policy: " + policy, scr=scr)
+    scr.policy.align_to(scr.title, lv.ALIGN.OUT_BOTTOM_MID, 0, 24)
 
     # check if we need slip132 switch
     need_slip132_switch = any(
