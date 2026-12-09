@@ -29,12 +29,21 @@ class TransactionScreen(Prompt):
             self.details_sw.add_state(lv.STATE.CHECKED)
 
         # change page a bit
-        self.page.set_pos(0, lbl.get_y()+20)
-        self.page.set_size(HOR_RES, VER_RES-130-lbl.get_y())
+        page_y = lbl.get_y() + 20
+        page_h = VER_RES - 130 - lbl.get_y()
+        self.page.set_pos(0, page_y)
+        self.page.set_size(HOR_RES, page_h)
 
         self.page2 = lv.obj(self)
-        self.page2.set_pos(self.page.get_x(), self.page.get_y())
-        self.page2.set_size(self.page.get_width(), self.page.get_height())
+        # LVGL9: reading page.get_x/get_y/get_width/get_height back right
+        # after the resize returns the pre-resize layout values (the new
+        # geometry lands on a later layout pass), so copying them stranded
+        # page2 at the Prompt-era geometry -- on Tab5 it sat 40px higher and
+        # 420px shorter, and its transparent background let the toggle row
+        # show through under the details text (user-reported overlap).
+        # Set the same explicit values instead.
+        self.page2.set_pos(0, page_y)
+        self.page2.set_size(HOR_RES, page_h)
         self.page2.add_style(styles["page"], 0)
         self.page2.add_flag(lv.obj.FLAG.SCROLLABLE)
         self.page2.set_scroll_dir(lv.DIR.VER)
