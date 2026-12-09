@@ -17,3 +17,4 @@ from .test_battery_poll import *
 from .test_camera_wiring import *
 from .test_gui_align_form import *
 from .test_ur_encoder import *
+from .test_host_prefix import *

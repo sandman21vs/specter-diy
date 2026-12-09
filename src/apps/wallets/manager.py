@@ -163,7 +163,10 @@ class WalletManager(BaseApp):
             elif prefix == b"listwallets":
                 return LIST_WALLETS, stream
             else:
-                return None, None
+                # unknown prefix: rewind and let the raw-data detection below
+                # try (e.g. a UR:BYTES stream whose first payload byte is a
+                # space sits inside the 20-byte prefix window)
+                stream.seek(0)
         # if not - we get data any without prefix
         # trying to detect type:
         # probably base64-encoded PSBT
