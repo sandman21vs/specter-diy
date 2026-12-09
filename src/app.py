@@ -3,6 +3,16 @@ from errors import BaseError
 from platform import maybe_mkdir, delete_recursively
 
 
+def _is_printable_ascii(word):
+    # MicroPython bytes have no isprintable(); a command word is plain
+    # printable ASCII, while binary payloads (e.g. a raw PSBT) contain
+    # high or control bytes.
+    for c in word:
+        if c < 0x21 or c > 0x7E:
+            return False
+    return True
+
+
 class BaseApp:
     # set text of a button here and a callback if you want to have
     # a GUI-triggered events - it will create a menu button
@@ -37,10 +47,15 @@ class BaseApp:
                 return prefix
             stream.seek(0)
             return None
-        prefix = prefix.split(b" ")[0]
+        word = prefix.split(b" ")[0]
+        # Binary payloads (e.g. a raw PSBT) may contain 0x20 bytes inside
+        # their first 20 bytes; only a printable-ASCII word is a command.
+        if not word or not _is_printable_ascii(word):
+            stream.seek(0)
+            return None
         # point to the beginning of the data
-        stream.seek(len(prefix) + 1)
-        return prefix
+        stream.seek(len(word) + 1)
+        return word
 
     def init(self, keystore, network, show_loader, communicate):
         """
