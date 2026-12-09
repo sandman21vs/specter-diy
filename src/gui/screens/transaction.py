@@ -178,8 +178,13 @@ class TransactionScreen(Prompt):
         meta_outputs_len = len(meta["outputs"])
         lbl = add_label("%d %s" % (meta_outputs_len, "OUTPUT" if meta_outputs_len == 1 else "OUTPUTS"), scr=self.page2)
         lbl.add_style(style, 0)
-        lbl.align(lv.ALIGN.TOP_MID, 0, 0)
-        lbl.set_y(obj.get_y() + obj.get_height() + 30)
+        # LVGL9: obj.get_y()/get_height() read back pre-layout values here
+        # (the input cascade is not laid out yet), which stranded this header
+        # at y=55 -- on top of the input section, and its output cascade
+        # landed on the input rows too (the user-reported details overlap;
+        # the explicit set_y is permanent, no later layout pass corrects it).
+        # Cascade with align_to like every other site in this file.
+        lbl.align_to(obj, lv.ALIGN.OUT_BOTTOM_MID, 0, 30)
         for i, out in enumerate(meta["outputs"]):
             idxlbl = lv.label(self.page2)
             idxlbl.set_text("%d:" % i)

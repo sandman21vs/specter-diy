@@ -59,12 +59,44 @@ def geom(o):
 failures = []
 for enable in (False, True):
     scr = TransactionScreen("T", mk_meta(enable))
-    update()  # one layout pass, as the running app does
+    update()
+    update()
+    update()  # let the layout converge, as the running app's refresh loop does
     pg, p2 = geom(scr.page), geom(scr.page2)
     if pg != p2:
         failures.append(
             "enable=%s: page2 %r != page %r (stale-geometry overlap)" % (enable, p2, pg)
         )
+    # The details-toggle overlap the user reported: page2's own labels must
+    # not overlap each other. Pre-fix, the OUTPUTS header was placed with a
+    # pre-layout get_y() read-back (y=55, on top of the INPUTS header) and
+    # its output cascade landed on the input rows.
+    boxes = []
+
+    def collect(o):
+        try:
+            n = o.get_child_count()
+        except Exception:
+            return
+        for i in range(n):
+            k = o.get_child(i)
+            try:
+                t = str(k.get_text())[:24]
+            except Exception:
+                t = ""
+            boxes.append((k.get_x(), k.get_y(), k.get_width(), k.get_height(), t))
+            collect(k)
+
+    collect(scr.page2)
+    for i in range(len(boxes)):
+        for j in range(i + 1, len(boxes)):
+            ax, ay, aw, ah, at = boxes[i]
+            bx, by, bw, bh, bt = boxes[j]
+            if ax < bx + bw and bx < ax + aw and ay < by + bh and by < ay + ah:
+                failures.append(
+                    "enable=%s: page2 labels overlap: %r@(%d,%d,%d,%d) vs %r@(%d,%d,%d,%d)"
+                    % (enable, at, ax, ay, aw, ah, bt, bx, by, bw, bh)
+                )
     # simulate a press: flip the state, then run the handler the event fires
     if scr.details_sw.has_state(lv.STATE.CHECKED):
         scr.details_sw.remove_state(lv.STATE.CHECKED)
