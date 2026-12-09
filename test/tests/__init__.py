@@ -18,3 +18,4 @@ from .test_camera_wiring import *
 from .test_gui_align_form import *
 from .test_ur_encoder import *
 from .test_host_prefix import *
+from .test_back_button_retention import *

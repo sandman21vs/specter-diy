@@ -60,4 +60,6 @@ class Menu(Screen):
     def add_back_button(self, value, text=None):
         if text is None:
             text = lv.SYMBOL.LEFT + " Back"
-        add_button(text, on_release(cb_with_args(self.set_value, value)), scr=self)
+        self.back_button = add_button(
+            text, on_release(cb_with_args(self.set_value, value)), scr=self
+        )
