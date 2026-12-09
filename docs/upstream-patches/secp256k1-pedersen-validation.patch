@@ -1,0 +1,82 @@
+diff --git a/mpy/libsecp256k1.c b/mpy/libsecp256k1.c
+index 7df2891..f9dd737 100644
+--- a/mpy/libsecp256k1.c
++++ b/mpy/libsecp256k1.c
+@@ -1177,6 +1177,14 @@ uint64_t get_uint64(mp_obj_t arg){
+ // vals, abfs, vbfs, psbtv.num_inputs
+ static mp_obj_t usecp256k1_pedersen_blind_generator_blind_sum(mp_uint_t n_args, const mp_obj_t *args){
+     maybe_init_ctx();
++    // a tuple has `items` at a different offset than a list — check the type
++    // before dereferencing, or a non-list arg is a wild read
++    for(int i=0; i<3; i++){
++        if(!mp_obj_is_type(args[i], &mp_type_list)){
++            mp_raise_msg(&mp_type_TypeError, MP_ERROR_TEXT("Expected a list"));
++            return mp_const_none;
++        }
++    }
+     mp_obj_list_t *vals = MP_OBJ_TO_PTR(args[0]);
+     mp_obj_list_t *abfs = MP_OBJ_TO_PTR(args[1]);
+     mp_obj_list_t *vbfs = MP_OBJ_TO_PTR(args[2]);
+@@ -1184,17 +1192,21 @@ static mp_obj_t usecp256k1_pedersen_blind_generator_blind_sum(mp_uint_t n_args,
+ 
+     if(!mp_obj_is_int(args[3])){
+         mp_raise_ValueError(MP_ERROR_TEXT("Not an int"));
+-        return 0;
++        return mp_const_none;
+     }
+     size_t n_inputs = (size_t)get_uint64(args[3]);
+-    if(n_total < 0){
+-        mp_raise_ValueError(MP_ERROR_TEXT("meh"));
++    if(n_total == 0){
++        mp_raise_ValueError(MP_ERROR_TEXT("Arrays should not be empty"));
+         return mp_const_none;
+     }
+     if(abfs->len != vals->len || vbfs->len != vals->len){
+         mp_raise_ValueError(MP_ERROR_TEXT("Arrays should have the same len"));
+         return mp_const_none;
+     }
++    if(n_inputs > n_total){
++        mp_raise_ValueError(MP_ERROR_TEXT("n_inputs must not exceed list length"));
++        return mp_const_none;
++    }
+     vstr_t vstr;
+     mp_buffer_info_t buf;
+     for(int i=0; i<n_inputs; i++){
+@@ -1210,21 +1222,34 @@ static mp_obj_t usecp256k1_pedersen_blind_generator_blind_sum(mp_uint_t n_args,
+         }
+         if(!mp_obj_is_int(vals->items[i])){
+             mp_raise_ValueError(MP_ERROR_TEXT("Not an int"));
+-            return 0;
++            return mp_const_none;
+         }
+     }
+ 
+     uint64_t * value = (uint64_t *)malloc(n_total*sizeof(uint64_t));
+     const unsigned char **gens = (const unsigned char **)malloc(n_total*sizeof(unsigned char *));
+     unsigned char **bfactors = (unsigned char **)malloc(n_total*sizeof(unsigned char *));
++    if(value == NULL || gens == NULL || bfactors == NULL){
++        free(value);
++        free(gens);
++        free(bfactors);
++        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("Allocation failed"));
++        return mp_const_none;
++    }
+ 
+     vstr_init_len(&vstr, 32);
+ 
+     for(int i = 0; i < n_total; i++){
+         value[i] = get_uint64(vals->items[i]);
+-        mp_get_buffer(abfs->items[i], &buf, MP_BUFFER_READ);
++        if(!mp_get_buffer(abfs->items[i], &buf, MP_BUFFER_READ)){
++            mp_raise_msg(&mp_type_TypeError, MP_ERROR_TEXT("Expected a buffer"));
++            return mp_const_none;
++        }
+         gens[i] = buf.buf;
+-        mp_get_buffer(vbfs->items[i], &buf, MP_BUFFER_READ);
++        if(!mp_get_buffer(vbfs->items[i], &buf, MP_BUFFER_READ)){
++            mp_raise_msg(&mp_type_TypeError, MP_ERROR_TEXT("Expected a buffer"));
++            return mp_const_none;
++        }
+         if(i == n_total-1){
+             memcpy(vstr.buf, buf.buf, 32);
+             bfactors[i] = (unsigned char *)vstr.buf;
