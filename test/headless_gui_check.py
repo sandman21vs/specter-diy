@@ -117,6 +117,29 @@ for enable in (False, True):
             % (enable, page_hidden, page2_hidden)
         )
 
+# Prompt(warning=...) placement: the NFC/memory-card confirmations. Pre-fix,
+# warning.get_width() read back 0 (centering the label on its own left edge,
+# off-panel) and the icon's align_to never resolved (stuck at (0,0)).
+from gui.screens.prompt import Prompt
+
+p = Prompt("Delete unreadable data?", "The card holds data.",
+           warning="Irreversibly delete the data on the card")
+update()
+update()
+update()
+wx, wy, ww, wh = geom(p.warning)
+if wx < 0 or wx + ww > p.get_width():
+    failures.append(
+        "warning label off-panel: x=%d w=%d panel=%d" % (wx, ww, p.get_width())
+    )
+if wy >= p.cancel_button.get_y():
+    failures.append("warning not above the buttons: y=%d button_y=%d" % (wy, p.cancel_button.get_y()))
+if p.icon.get_x() != p.title.get_x() + 90:
+    failures.append(
+        "warning icon not beside the title: icon_x=%d expected=%d"
+        % (p.icon.get_x(), p.title.get_x() + 90)
+    )
+
 if failures:
     for f in failures:
         print("FAIL:", f)

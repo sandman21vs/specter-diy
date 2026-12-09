@@ -43,9 +43,17 @@ class Prompt(Screen):
             self.icon.set_text(lv.SYMBOL.WARNING)
 
             # Align warning text
+            # LVGL9: read-backs during construction return pre-layout values
+            # -- warning.get_width() read back 0, centering the label on its
+            # own left edge (x = panel_width // 2, overflowing the panel).
+            # Resolve layout first (the idiom settings.py / qr.py / modal.py
+            # already use).
+            self.warning.update_layout()
+            self.cancel_button.update_layout()
             y_pos = self.cancel_button.get_y() - 60 # above the buttons
             x_pos = self.get_width() // 2 - self.warning.get_width() // 2 # in the center of the prompt
             self.warning.set_pos(x_pos, y_pos)
 
             # Align warning icon to the left of the title
             self.icon.align_to(self.title, lv.ALIGN.LEFT_MID, 90, 0)
+            self.icon.update_layout()
