@@ -468,7 +468,8 @@ uint32_t p4camera_preview_frames(void) {
 
 /* Recorta o centro quadrado do quadro RGB565 e reduz por vizinho mais
  * proximo. Quadrado porque o QR e quadrado; o centro porque e para onde a
- * pessoa aponta. Passo em ponto fixo 16.16 para nao dividir por pixel. */
+ * pessoa aponta. Passo em ponto fixo 16.16 para nao dividir por pixel.
+ * Na Tab5 a amostragem e transposta (ver o #ifdef dentro do laco). */
 static void render_preview(const uint8_t *src) {
     const uint16_t *pixels = (const uint16_t *)src;
     uint16_t side = frame_width < frame_height ? frame_width : frame_height;
@@ -477,12 +478,26 @@ static void render_preview(const uint8_t *src) {
     uint32_t step_x = ((uint32_t)side << 16) / preview_width;
     uint32_t step_y = ((uint32_t)side << 16) / preview_height;
     uint16_t *out = preview_buffer;
+    /* Base do recorte central; a amostragem anda a partir dela. */
+    const uint16_t *base = pixels + (size_t)y0 * frame_width + x0;
     uint32_t fy = 0;
     for (uint16_t y = 0; y < preview_height; ++y, fy += step_y) {
-        const uint16_t *row = pixels + (size_t)(y0 + (fy >> 16)) * frame_width + x0;
         uint32_t fx = 0;
         for (uint16_t x = 0; x < preview_width; ++x, fx += step_x) {
-            *out++ = row[fx >> 16];
+#ifdef P4CAM_BOARD_TAB5
+            /* Transposta -- rotate 90 CW + espelhamento horizontal, o
+             * mapeamento validado em hardware do port standalone (tab5-esp
+             * ucamera/camera.c). A Tab5 monta o sensor rotacionado, entao
+             * sem a transposta o preview aparece de lado; os eixos da
+             * amostragem trocam (a linha do quadro vem do acumulador de x,
+             * a coluna do de y). O recorte central e a reducao sao os
+             * mesmos. A luma de decodifica fica propositalmente crua
+             * (rgb565_to_gray): o quirc tolera o quadro nao transposto --
+             * validado em hardware com QR de seed. */
+            *out++ = base[(size_t)(fx >> 16) * frame_width + (fy >> 16)];
+#else
+            *out++ = base[(size_t)(fy >> 16) * frame_width + (fx >> 16)];
+#endif
         }
     }
     preview_frames++;
