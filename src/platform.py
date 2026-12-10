@@ -10,6 +10,36 @@ simulator = (sys.platform in ["linux", "darwin"])
 # funcoes de protecao liam.
 esp32 = (sys.platform == "esp32")
 
+# Board-identity seam: the `tab5board` module exists only in M5Stack Tab5
+# builds (compiled in by ports/esp32p4/components/tab5board), so its presence
+# is the signal until a board-name API exists on every board. Importing it
+# has no hardware side effects -- it only exposes panel/touch/I2C helpers.
+try:
+    import tab5board
+    _tab5 = True
+except ImportError:
+    _tab5 = False
+
+# Panel-resolution seam, re-exported by gui.common (every screen does
+# arithmetic with these, so they must be plain ints). Values match what each
+# board's display stack actually drives:
+#   unix simulator, Waveshare 4.3-C, STM32F469 Discovery: 480x800 portrait
+#   M5Stack Tab5: 720x1280 portrait (tab5board.size())
+if simulator:
+    HOR_RES = 480
+    VER_RES = 800
+elif esp32:
+    if _tab5:
+        HOR_RES, VER_RES = tab5board.size()
+    else:
+        # Waveshare 4.3-C: the panel is fixed at 480x800 portrait (lvgl_p4).
+        HOR_RES = 480
+        VER_RES = 800
+else:
+    # STM32F469 Discovery: 480x800 portrait (udisplay_f469).
+    HOR_RES = 480
+    VER_RES = 800
+
 
 # Build metadata injected at boot time. Defaults represent the minimum
 # information we can know without platform-specific boot scripts.
@@ -97,7 +127,11 @@ class SDCard:
         if self._led is not None:
             self._led.on()
         self._sd.power(True)
-        os.mount(self._sd, "/sd")
+        # Mount at the same path the rest of the class (and the keystore's
+        # sdpath) derive from fpath() -- hardcoding "/sd" only worked while
+        # storage_root was empty and stranded the card away from fpath("/sd")
+        # on boards with a storage root (Tab5: /fs/sd).
+        os.mount(self._sd, fpath("/sd"))
         self._mounted = True
 
     def open(self, filename, *args, **kwargs):
@@ -118,7 +152,7 @@ class SDCard:
         if self._sd is None:
             return
         os.sync()
-        os.umount("/sd")
+        os.umount(fpath("/sd"))
         self._sd.power(False)
         if self._led is not None:
             self._led.off()
@@ -147,9 +181,66 @@ elif esp32:
     # A placa tem um unico sistema de arquivos interno montado em "/". Os dois
     # caminhos que o app espera viram diretorios dentro dele, preservando a
     # separacao logica que o F469 tinha entre flash interna e QSPI.
+    # On a freshly formatted volume the storage root itself may not exist yet
+    # (Tab5 keeps app state under /fs and maybe_mkdir is not recursive), so
+    # create it first; for an empty root this is a harmless swallowed failure.
+    maybe_mkdir(config.storage_root)
     maybe_mkdir(fpath("/flash"))
     maybe_mkdir(fpath("/qspi"))
-    sdcard = SDCard(pyb.SDCard(), pyb.LED(4))
+    if _tab5:
+        # O microSD da Tab5 e um barramento SPI dedicado (slot 2), nao o
+        # SDMMC que o pyb.SDCard embrulha -- pyb.SDCard() falharia aqui. O
+        # wrapper SDCard acima chama present()/power() no objeto interno e o
+        # passa a os.mount(), que exige o protocolo de block device simples
+        # (readblocks/writeblocks/ioctl de dois argumentos); o adaptador da
+        # exatamente essa interface delegando para machine.SDCard. A
+        # construcao do barramento nao toca o cartao (o probe e lazy, no
+        # primeiro info()/readblocks), entao boot sem cartao nao excepciona:
+        # is_present fica False e o app trata. Sem LED de cartao nesta placa.
+        # Hot-plug completo e para uma fase posterior.
+        class _Tab5SDCard:
+            def __init__(self):
+                import machine
+                self._sd = None
+                try:
+                    self._sd = machine.SDCard(
+                        slot=2,  # host SPI (slots 0-1 sao SDMMC nativo)
+                        miso=machine.Pin(39),
+                        mosi=machine.Pin(44),
+                        sck=machine.Pin(43),
+                        cs=machine.Pin(42),
+                    )
+                except (OSError, ValueError, AttributeError):
+                    self._sd = None
+
+            def present(self):
+                if self._sd is None:
+                    return False
+                try:
+                    # info() inicializa o cartao e levanta OSError quando
+                    # nenhum esta presente.
+                    self._sd.info()
+                    return True
+                except OSError:
+                    return False
+
+            def power(self, state):
+                # O slot SPI nao tem controle de energia; o cartao permanece
+                # inicializado entre mount/unmount.
+                pass
+
+            def readblocks(self, block_num, buf):
+                return self._sd.readblocks(block_num, buf)
+
+            def writeblocks(self, block_num, buf):
+                return self._sd.writeblocks(block_num, buf)
+
+            def ioctl(self, op, arg):
+                return self._sd.ioctl(op, arg)
+
+        sdcard = SDCard(_Tab5SDCard(), None)
+    else:
+        sdcard = SDCard(pyb.SDCard(), pyb.LED(4))
 else:
     storage_root = ""
     sdcard = SDCard(pyb.SDCard(), pyb.LED(4))
@@ -415,12 +506,21 @@ def wipe():
     256 - 447:   internal flash
     448 - 33215: QSPI
     """
-    # delete files normally in simulator
-    try:
-        delete_recursively(fpath("/flash"))
-        delete_recursively(fpath("/qspi"))
-    except:
-        pass
+    # Tamper path: wipe /flash and /qspi, then reboot. A failed or partial
+    # delete must NOT be silently reported as success: the old `except: pass`
+    # swallowed it and rebooted as if the wipe had succeeded, leaving secrets
+    # on flash. The tamper path still reboots regardless (the decision is to
+    # propagate/report, not abort the reboot), but each failure is printed to
+    # the serial console and returned so it is observable instead of vanishing.
+    # Each path is attempted independently so one failure does not skip the
+    # other (the old single try/except stopped at the first failure).
+    failed = []
+    for path in (fpath("/flash"), fpath("/qspi")):
+        try:
+            delete_recursively(path)
+        except Exception as e:
+            failed.append((path, str(e)))
+            print("Wipe FAILED for %s: %s" % (path, e))
     if esp32:
         # /flash e /qspi sao diretorios dentro do unico sistema de arquivos
         # interno, nao volumes montados: ja foram apagados acima. Sobrescrever
@@ -430,7 +530,7 @@ def wipe():
         # NAO IMPLEMENTADO. Apagamento seguro nesta placa precisa acontecer no
         # bootloader, e ate la o wipe aqui e apenas remocao de arquivos.
         reboot()
-        return
+        return failed
 
     # on real hardware overwrite flash with random data
     if not simulator:
@@ -446,6 +546,7 @@ def wipe():
             gc.collect()
     # mpy will reformat fs on reboot
     reboot()
+    return failed
 
 
 def usb_connected():
@@ -510,7 +611,118 @@ def _esp32_battery_status():
     return level, None
 
 
+# --- Tab5 power hardware: INA226 fuel gauge + PI4IOE2 expander ------------
+# Ported from the standalone Tab5 port's platform layer (platform_tab5.py
+# power section), adapted to the tab5board I2C API (i2c_read/i2c_write use the
+# same register-pointer shape as SOURCE's udisplay.i2c_read/write). Reachable
+# only on Tab5 builds via the _tab5 seam; the Waveshare ADC path above and all
+# non-Tab5 branches are untouched.
+
+INA226_ADDR = 0x41
+INA226_BUS_V_REG = 0x02
+# A real 2S pack sits in this window; with no battery the bus node floats
+# outside it (and can also jump sample-to-sample), so hide the indicator when a
+# reading is out of range or unstable (see _tab5_battery_status).
+BAT_BUS_MIN_MV = 5500
+BAT_BUS_MAX_MV = 9000
+# A real 2S pack changes slowly; with no battery the bus node floats and jumps
+# sample-to-sample (the level would flicker 100%/0%). Hide the indicator when
+# consecutive readings differ by more than this.
+BAT_BUS_STABILITY_MV = 300
+# Last accepted bus voltage, for the no-battery stability check.
+_last_bus_mv = None
+PIOE2_ADDR = 0x44
+# PI4IOE5V6408 register map (M5 Tab5 BSP).
+PIOE2_CHIP_RESET_REG = 0x01
+PIOE2_IO_DIR_REG = 0x03
+PIOE2_OUT_SET_REG = 0x05
+PIOE2_IN_REG = 0x06
+PIOE2_OUT_H_IM_REG = 0x07
+PIOE2_IN_DEF_STA_REG = 0x09
+PIOE2_PULL_EN_REG = 0x0B
+PIOE2_PULL_SEL_REG = 0x0D
+PIOE2_INT_MASK_REG = 0x11
+
+
+def pi4ioe2_init(write, read):
+    """Configure the PI4IOE5V6408-2 expander (0x44) per the M5 Tab5 BSP.
+
+    P6 (CHG_STAT) becomes an input with pull-up and default-high; the
+    charger enable (P7 CHG_EN) and USB 5 V rail (P3) are driven high so the
+    IP2326 charges as soon as USB power is present. P0 (WLAN_PWR_EN) stays
+    low: that P0-low IS the boot-time C6 radio cut (re-asserted with a
+    read-back confirmation by tab5board.radio_off() at import -- this port has
+    no wlan module; the BSP C function is the standalone port's wlan.disable()
+    equivalent).
+    """
+    write(PIOE2_ADDR, PIOE2_CHIP_RESET_REG, bytes((0xFF,)))
+    read(PIOE2_ADDR, PIOE2_CHIP_RESET_REG, 1)
+    write(PIOE2_ADDR, PIOE2_IO_DIR_REG, bytes((0b10111001,)))
+    write(PIOE2_ADDR, PIOE2_OUT_H_IM_REG, bytes((0b00000110,)))
+    write(PIOE2_ADDR, PIOE2_PULL_SEL_REG, bytes((0b10111001,)))
+    write(PIOE2_ADDR, PIOE2_PULL_EN_REG, bytes((0b11111001,)))
+    write(PIOE2_ADDR, PIOE2_IN_DEF_STA_REG, bytes((0b01000000,)))
+    write(PIOE2_ADDR, PIOE2_INT_MASK_REG, bytes((0b10111111,)))
+    write(PIOE2_ADDR, PIOE2_OUT_SET_REG, bytes((0b10001000,)))
+
+
+def battery_status_from(read):
+    """Map raw I2C reads to (level 0-100, charging).
+
+    read(addr, reg, n) -> bytes. The pack is 2S (NP-F550): the INA226 bus
+    voltage is halved per cell, then mapped 3.30-4.15 V/cell -> 0-100 %.
+    Charging is read from the IP2326 charge-status output on PI4IOE2 P6
+    (BAT_STAT): high during constant-current charging, low while trickle,
+    full, or running on battery. Using the charger's own status avoids the
+    INA226 shunt, whose current flows in both directions and would read
+    "charging" while the device discharges.
+    """
+    v = read(INA226_ADDR, INA226_BUS_V_REG, 2)
+    bus_mv = ((v[0] << 8 | v[1]) * 5) // 4  # INA226: raw * 1.25 mV
+    cell_mv = bus_mv // 2
+    level = (cell_mv - 3300) * 100 // (4150 - 3300)
+    if level < 0:
+        level = 0
+    elif level > 100:
+        level = 100
+    inp = read(PIOE2_ADDR, PIOE2_IN_REG, 1)[0]
+    charging = bool((inp >> 6) & 1)  # P6: IP2326 BAT_STAT, high in CC
+    return (level, charging)
+
+
+def _tab5_battery_status(read=None):
+    """Return (level, charging), or (None, None) to hide the indicator.
+
+    read(addr, reg, n) -> bytes; defaults to the tab5board I2C helper (the
+    _tab5 seam guarantees the module exists when this is dispatched). Besides
+    the bus/device error case, the indicator is hidden when the bus voltage is
+    outside the valid 2S window (BAT_BUS_MIN_MV..BAT_BUS_MAX_MV) or jumps more
+    than BAT_BUS_STABILITY_MV between samples: either means the pack node is
+    floating, i.e. no battery is installed (a real pack stays in range and
+    changes slowly, so neither fires for a seated battery).
+    """
+    global _last_bus_mv
+    if read is None:
+        read = tab5board.i2c_read
+    try:
+        v = read(INA226_ADDR, INA226_BUS_V_REG, 2)
+        bus_mv = ((v[0] << 8 | v[1]) * 5) // 4
+    except (OSError, ValueError):
+        return (None, None)  # bus/device error: hide the indicator
+    in_range = BAT_BUS_MIN_MV <= bus_mv <= BAT_BUS_MAX_MV
+    stable = _last_bus_mv is None or abs(bus_mv - _last_bus_mv) <= BAT_BUS_STABILITY_MV
+    _last_bus_mv = bus_mv
+    if not (in_range and stable):
+        return (None, None)  # no battery: out-of-range or floating bus
+    try:
+        return battery_status_from(read)
+    except (OSError, ValueError):
+        return (None, None)  # bus/device error: hide the indicator
+
+
 def get_battery_status():
+    if _tab5:
+        return _tab5_battery_status()
     if esp32:
         return _esp32_battery_status()
     # simulator or no i2c
@@ -537,3 +749,24 @@ def get_battery_status():
     except Exception as e:
         print(e)
         return None, None
+
+
+# Configure the Tab5 IO expander at import time -- the standalone port ran
+# pi4ioe2_init at import in platform_tab5.py, same timing here. The tab5board
+# module owns the I2C0 bus (auto-initialized on first access, shared with the
+# BSP display init), so the _tab5 seam is the availability probe: the unix
+# harness and non-Tab5 boards never reach this. The final OUT_SET write drives
+# P0 (WLAN_PWR_EN) low -- that P0-low IS the boot-time radio cut.
+# tab5board.radio_off() re-asserts P0 with a read-back confirmation, mirroring
+# the standalone port's main.py calling wlan.disable() at boot for latch
+# certainty (this port has no wlan module; the BSP C function is its direct
+# equivalent). A bus error must not prevent the app from starting.
+if _tab5:
+    try:
+        pi4ioe2_init(tab5board.i2c_write, tab5board.i2c_read)
+    except OSError as e:
+        print("pi4ioe2: init failed: %s" % e)
+    try:
+        tab5board.radio_off()
+    except OSError as e:
+        print("pi4ioe2: radio cut failed: %s" % e)

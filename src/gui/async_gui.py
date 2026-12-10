@@ -106,8 +106,6 @@ class AsyncGUI:
     async def update_battery(self, dt):
         while True:
             level, charging = self.battery_callback()
-            if level is None:
-                return
             Battery.VALUE = level
             Battery.CHARGING = charging
             if self.scr is not None and hasattr(self.scr, "battery"):

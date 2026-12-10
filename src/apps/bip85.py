@@ -15,8 +15,8 @@ class QRWithSD(QRAlert):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         # add save button
-        btn = add_button("Save to SD card", on_release(self.save), scr=self)
-        btn.align_to(self.close_button, lv.ALIGN.OUT_TOP_MID, 0, -20)
+        self.save_sd_btn = add_button("Save to SD card", on_release(self.save), scr=self)
+        self.save_sd_btn.align_to(self.close_button, lv.ALIGN.OUT_TOP_MID, 0, -20)
 
     def save(self):
         self.set_value(self.SAVE)

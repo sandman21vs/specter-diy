@@ -32,14 +32,19 @@ export IDF_PATH="$SPECTER_BOOTLOADER_DIR/third_party/esp-idf"
 export IDF_PATH_FORCE=1
 export IDF_TOOLS_PATH="${IDF_TOOLS_PATH:-$P4_DEPS/espressif}"
 
-# A placa e ESP32-P4 revisao v1.3; o board embute sdkconfig.p4_pre_rev3.
-export MP_BOARD=WAVESHARE_P4_43
-export MP_BOARD_DIR="$P4_DIR/boards/WAVESHARE_P4_43"
+# Selecao da placa: WAVESHARE_P4_43 (padrao, ESP32-P4 revisao v1.3, o board
+# embute sdkconfig.p4_pre_rev3) ou M5STACK_TAB5. Sobrescrita pelo ambiente
+# para que tools/build.sh selecione a placa por chamada; o padrao nao muda.
+export MP_BOARD="${MP_BOARD:-WAVESHARE_P4_43}"
+export MP_BOARD_DIR="$P4_DIR/boards/$MP_BOARD"
 export MP_USER_C_MODULES="$P4_DIR/components/micropython.cmake"
 
 # Componentes ESP-IDF de verdade. Necessarios para dependencias gerenciadas: o
 # MicroPython so le idf_component.yml de ports/esp32/main/, e um usermod nao
-# pode declarar as suas.
+# pode declarar as suas. O diretorio traz p4camera (com a dependencia
+# gerenciada espressif/esp_video) e k_quirc para as duas placas: a camera da
+# Tab5 (SC202CS) entra pelo mesmo p4camera, parametrizado por board em
+# idf_components/p4camera/CMakeLists.txt (P4CAM_BOARD_TAB5).
 export MP_EXTRA_COMPONENTS="$P4_DIR/idf_components"
 
 # Sem variante de WiFi de proposito: a placa tem um ESP32-C6, mas o alvo e um

@@ -13,6 +13,7 @@
 
 #include <assert.h>
 #include <string.h>
+#include "bufstr.h"
 #include "py/obj.h"
 #include "py/runtime.h"
 #include "py/builtin.h"
@@ -274,6 +275,9 @@ static const MP_DEFINE_CONST_OBJ_TYPE(
 
 /************************** pbkdf2_hmac **************************/
 
+// reject absurdly large dklen before the allocation
+#define PBKDF2_HMAC_MAX_DKLEN (1024 * 1024)
+
 // hashlib.pbkdf2_hmac(hash_name, password, salt, iterations, dklen=None)
 static mp_obj_t hashlib_pbkdf2_hmac(size_t n_args, const mp_obj_t *args) {
     // hash_name
@@ -285,26 +289,38 @@ static mp_obj_t hashlib_pbkdf2_hmac(size_t n_args, const mp_obj_t *args) {
     // salt
     mp_buffer_info_t saltbuf;
     mp_get_buffer_raise(args[2], &saltbuf, MP_BUFFER_READ);
-    // number of iterations
+    // number of iterations (must be positive: a negative value truncates to
+    // ~2^32 and hangs the device)
     mp_int_t iter = mp_obj_get_int(args[3]);
+    if(iter <= 0){
+        mp_raise_ValueError(MP_ERROR_TEXT("iterations must be positive"));
+    }
 
-    // only sha256 or sha512 are supported
-    if(strcmp(typebuf.buf, "sha256") == 0){
-        // output length (dklen) if available
+    // only sha256 or sha512 are supported (typebuf is not NUL-terminated:
+    // compare by length, see bufstr.h)
+    if(bufstr_eq((const uint8_t*)typebuf.buf, typebuf.len, "sha256")){
+        // output length (dklen) if available (must be positive: a negative
+        // value cast to size_t wraps to a 1-byte allocation)
         mp_int_t l = SHA256_DIGEST_LENGTH;
         if(n_args > 4){
             l = mp_obj_get_int(args[4]);
+        }
+        if(l <= 0 || l > PBKDF2_HMAC_MAX_DKLEN){
+            mp_raise_ValueError(MP_ERROR_TEXT("invalid dklen"));
         }
         vstr_t vstr;
         vstr_init_len(&vstr, l);
         pbkdf2_hmac_sha256(pwdbuf.buf, pwdbuf.len, saltbuf.buf, saltbuf.len, iter, (byte*)vstr.buf, l);
         return mp_obj_new_bytes_from_vstr(&vstr);
     }
-    if(strcmp(typebuf.buf, "sha512") == 0){
+    if(bufstr_eq((const uint8_t*)typebuf.buf, typebuf.len, "sha512")){
         // output length (dklen) if available
         mp_int_t l = SHA512_DIGEST_LENGTH;
         if(n_args > 4){
             l = mp_obj_get_int(args[4]);
+        }
+        if(l <= 0 || l > PBKDF2_HMAC_MAX_DKLEN){
+            mp_raise_ValueError(MP_ERROR_TEXT("invalid dklen"));
         }
         vstr_t vstr;
         vstr_init_len(&vstr, l);
@@ -335,16 +351,16 @@ static MP_DEFINE_CONST_FUN_OBJ_VAR(hashlib_hmac_sha512_obj, 2, hashlib_hmac_sha5
 static mp_obj_t hashlib_new(size_t n_args, const mp_obj_t *args) {
     mp_buffer_info_t typebuf;
     mp_get_buffer_raise(args[0], &typebuf, MP_BUFFER_READ);
-    if(strcmp(typebuf.buf, "ripemd160") == 0){
+    if(bufstr_eq((const uint8_t*)typebuf.buf, typebuf.len, "ripemd160")){
         return hashlib_ripemd160_make_new(&hashlib_ripemd160_type, n_args-1, 0, args+1);
     }
-    if(strcmp(typebuf.buf, "sha256") == 0){
+    if(bufstr_eq((const uint8_t*)typebuf.buf, typebuf.len, "sha256")){
         return hashlib_sha256_make_new(&hashlib_sha256_type, n_args-1, 0, args+1);
     }
-    if(strcmp(typebuf.buf, "sha512") == 0){
+    if(bufstr_eq((const uint8_t*)typebuf.buf, typebuf.len, "sha512")){
         return hashlib_sha512_make_new(&hashlib_sha512_type, n_args-1, 0, args+1);
     }
-    if(strcmp(typebuf.buf, "sha1") == 0){
+    if(bufstr_eq((const uint8_t*)typebuf.buf, typebuf.len, "sha1")){
         return hashlib_sha1_make_new(&hashlib_sha1_type, n_args-1, 0, args+1);
     }
     mp_raise_ValueError(MP_ERROR_TEXT("Unsupported hash type"));

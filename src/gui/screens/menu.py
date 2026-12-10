@@ -1,6 +1,6 @@
 import lvgl as lv
 from .screen import Screen
-from ..common import add_label, add_button, styles
+from ..common import add_label, add_button, styles, HOR_RES, VER_RES
 from ..decorators import on_release, cb_with_args
 
 
@@ -11,6 +11,15 @@ class Menu(Screen):
         super().__init__()
         y = y0
         self.title = add_label(title, style="title", scr=self)
+        # y0 assumes a one-line title (its bottom + the note's 5px offset and
+        # the 4px page gap). A long (user-controlled, e.g. wallet name) title
+        # wraps: push the page below the note's actual bottom. LVGL9 defers
+        # layout, so resolve the title's wrapped height before reading it back
+        # (the codebase idiom -- cf. prompt.py warning placement / common.py
+        # center_button_label); a fresh WRAP label reads back y=0 h=0 until then.
+        self.title.update_layout()
+        if self.title.get_y() + self.title.get_height() + 9 > y:
+            y = self.title.get_y() + self.title.get_height() + 9
         if note is not None:
             self.note = add_label(note, style="hint", scr=self)
             self.note.align_to(self.title, lv.ALIGN.OUT_BOTTOM_MID, 0, 5)
@@ -19,8 +28,8 @@ class Menu(Screen):
         self.page = lv.obj(self)
         self.page.add_style(styles["page"], 0)
         self.page.set_scrollbar_mode(lv.SCROLLBAR_MODE.OFF)
-        h = 800 - y - 20
-        self.page.set_size(480, h)
+        h = VER_RES - y - 20
+        self.page.set_size(HOR_RES, h)
         self.page.set_y(y)
         y = 0
         self.buttons = []
@@ -60,4 +69,6 @@ class Menu(Screen):
     def add_back_button(self, value, text=None):
         if text is None:
             text = lv.SYMBOL.LEFT + " Back"
-        add_button(text, on_release(cb_with_args(self.set_value, value)), scr=self)
+        self.back_button = add_button(
+            text, on_release(cb_with_args(self.set_value, value)), scr=self
+        )

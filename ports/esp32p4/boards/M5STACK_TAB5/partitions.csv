@@ -1,0 +1,12 @@
+# M5Stack Tab5 (ESP32-P4, flash de 16 MB)
+#
+# Tabela adotada verbatim do port standalone da Tab5 (partitions-tab5.csv),
+# ja provada em hardware: 6 MB de app factory em 0x10000 e ~10 MB de vfs
+# (LFS2, app home + estado) em 0x610000. A janela fecha nos 16 MB fisicos
+# da flash da placa.
+#
+# Name,   Type, SubType, Offset,  Size, Flags
+nvs,      data, nvs,     0x9000,  0x6000,
+phy_init, data, phy,     0xf000,  0x1000,
+factory,  app,  factory, 0x10000, 0x600000,
+vfs,      data, spiffs,   0x610000, 0x9F0000,

@@ -1,6 +1,6 @@
 import lvgl as lv
 from .screen import Screen
-from ..common import add_label, add_button, add_button_label
+from ..common import add_label, add_button, add_button_label, HOR_RES, VER_RES
 from ..components import styles
 from ..decorators import on_release
 
@@ -18,7 +18,12 @@ class Alert(Screen):
             obj = self.note
         # LVGL 9.x: page replaced with scrollable obj
         self.page = lv.obj(self)
-        self.page.set_size(480, 600)
+        # Full panel width; the height keeps the original three-quarters-of-
+        # the-panel proportion (SOURCE re-derived it with a bottom-button
+        # formula on Tab5, which changed the smaller panel's value -- keeping
+        # the current-board value outranks matching SOURCE; see the layout
+        # seam tests and the Phase 3d report).
+        self.page.set_size(HOR_RES, VER_RES * 3 // 4)
         self.page.add_style(styles["page"], 0)
         self.page.set_scrollbar_mode(lv.SCROLLBAR_MODE.OFF)
         self.message = add_label(message, scr=self.page)

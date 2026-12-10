@@ -1,0 +1,96 @@
+# M5Stack Tab5 (ESP32-P4)
+
+# 32 MiB de PSRAM octal (modo 8 linhas) a 200 MHz. O P4 assume 16 linhas por
+# default; a Tab5 usa 8.
+#
+# 200 MHz: no port standalone da Tab5 o default antigo (20 MHz) causava
+# underrun continuo do scanout DSI do painel 720x1280 ("can't fetch data from
+# external memory fast enough") e uma linha andando no painel. No IDF 5.5.5 o
+# 200 MHz ja e o default do SPIRAM_SPEED e nao depende mais de features
+# experimentais; IDF_EXPERIMENTAL_FEATURES era o gate no IDF 5.5.1 e aqui e
+# inerte (so torna opcoes experimentais visiveis). Mantidos explicitos por
+# paridade com o port standalone.
+#
+# Caveat: SPIRAM_USE_8LINE_MODE e simbolo sem prompt no Kconfig do IDF, e o
+# kconfiglib descarta valores de usuario para simbolos sem prompt -- o port
+# standalone roda nesse cenario (valor efetivamente n) e o PSRAM funciona.
+# Confirmar em hardware na fase de build/flash.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_USE_8LINE_MODE=y
+CONFIG_SPIRAM_SPEED_200M=y
+CONFIG_IDF_EXPERIMENTAL_FEATURES=y
+
+# Firmware executa da PSRAM (XIP). O painel MIPI-DSI escreve o framebuffer em
+# PSRAM por DMA. Sem FETCH_INSTRUCTIONS/RODATA o esp_lcd_dpi entrega bandas e
+# linhas fantasma no painel de varredura continua -- mesmo padrao da
+# Waveshare 4.3-C.
+CONFIG_SPIRAM_XIP_FROM_PSRAM=y
+CONFIG_SPIRAM_FETCH_INSTRUCTIONS=y
+CONFIG_SPIRAM_RODATA=y
+
+# A flash da placa e de 16 MB; modo QIO, como no sdkconfig.p4 e na Waveshare.
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+
+# Perfil de desenvolvimento: sem Secure Boot, sem flash encryption, nenhum
+# eFuse queimado. Nao alterar sem decisao explicita.
+CONFIG_SECURE_BOOT=n
+CONFIG_SECURE_FLASH_ENC_ENABLED=n
+
+# Tabela de particoes propria: 6 MB de app factory + vfs de ~10 MB (veja
+# partitions.csv). O caminho do partitions.csv vem do mpconfigboard.cmake: o
+# ESP-IDF resolve caminhos relativos a partir de ports/esp32 do MicroPython,
+# nao deste board.
+CONFIG_PARTITION_TABLE_CUSTOM=y
+
+# --- Camera MIPI-CSI ---
+#
+# A Tab5 traz uma camera SC202CS (MIPI-CSI, RAW8 1280x720@30 -> ISP ->
+# RGB565). Sem o driver do sensor compilado, esp_video_init() nao encontra
+# nada, nao registra o dispositivo V4L2 e o open() do /dev/video0 falha -- o
+# mesmo sintoma ja visto na Waveshare com o sensor respondendo no SCCB.
+#
+# Simbolos em maiusculas: o esp_cam_sensor gerenciado pelo esp_video ^2 usa a
+# conventionario em maiusculas -- a Waveshare ja resolvia a 2.4.x com esses
+# simbolos e esta build resolve a 2.7.0, onde o menu SC202CS e o mesmo
+# (sensors/sc202cs/Kconfig.sc202cs). O port standalone vendia 0.7.1, com
+# simbolos em minusculas. O formato RAW8 1280x720 e o unico do menu que o
+# pipeline de QR usa, e as opcoes da escolha MIPI_DEFAULT_FMT so ficam
+# visiveis com o formato correspondente ligado -- por isso o par formato +
+# default fmt vem junto, como na Waveshare.
+CONFIG_CAMERA_SC202CS=y
+CONFIG_CAMERA_SC202CS_MIPI_RAW8_1280X720_30FPS=y
+CONFIG_CAMERA_SC202CS_MIPI_DEFAULT_FMT_RAW8_1280X720_30FPS=y
+
+# So usamos MIPI-CSI. O driver DVP vem ligado por padrao no P4 (LCDCAM) e nao
+# tem uso aqui.
+CONFIG_ESP_VIDEO_ENABLE_DVP_VIDEO_DEVICE=n
+
+# XCLK: mantem o default da Waveshare (CONFIG_CAMERA_XCLK_USE_ESP_CLOCK_ROUTER=y,
+# default do componente) -- ele e inerte para sensor MIPI-CSI. No esp_video
+# 2.6.x/esp_cam_sensor 2.7.x o gerador de XCLK (LEDC ou clock router, essa
+# escolha) so e chamado pela camera de interface SPI (init_spi_clk_func, gated
+# por CONFIG_ESP_VIDEO_ENABLE_SPI_VIDEO_DEVICE, nao ligada); o caminho CSI nao
+# tem init_clk_func nem campo de xclk no config, e o driver SC202CS tem
+# SC202CS_ENABLE/DISABLE_OUT_XCLK como macros vazias -- o mesmo do esp_cam_sensor
+# 0.7.1 vendido pelo port standalone. O XCLK de 24 MHz do sensor vem do cristal
+# da placa (X5, level-shifted para CAM_MCLK; GPIO36 e apenas um caminho
+# alternativo de acionamento que nada aqui aciona) -- exatamente o caminho
+# validado em hardware pelo ucamera do standalone (tab5/usermods/ucamera/
+# camera.c:122-126). Nada aqui aciona GPIO36 contra o cristal; se um dia
+# camera.init() sondar o sensor mas nao entregar quadro, o primeiro lugar para
+# olhar e este clock.
+
+# --- Cache L2 ---
+#
+# Mesma configuracao da Waveshare P4: linhas de 128 B fazem rajadas maiores
+# no barramento da PSRAM (o gargalo do DSI e a escrita na PSRAM atraves da
+# cache, nao o desenho em si); os 128 KB a mais saem da SRAM interna, que tem
+# folga.
+CONFIG_CACHE_L2_CACHE_256KB=y
+CONFIG_CACHE_L2_CACHE_LINE_128B=y
+
+# Panic com 2 s de atraso antes do reboot automatico (default 0): da tempo do
+# backtrace sair antes do proximo boot. Util em crash-loop, em placa selada
+# onde nao e facil interromper o ciclo de reboot.
+CONFIG_ESP_SYSTEM_PANIC_REBOOT_DELAY_SECONDS=2

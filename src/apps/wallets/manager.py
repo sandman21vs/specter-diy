@@ -1,4 +1,4 @@
-from app import BaseApp
+from app import BaseApp, AppError
 from gui.screens import Menu, InputScreen, Prompt, TransactionScreen
 from .screens import WalletScreen, ConfirmWalletScreen
 
@@ -163,7 +163,10 @@ class WalletManager(BaseApp):
             elif prefix == b"listwallets":
                 return LIST_WALLETS, stream
             else:
-                return None, None
+                # unknown prefix: rewind and let the raw-data detection below
+                # try (e.g. a UR:BYTES stream whose first payload byte is a
+                # space sits inside the 20-byte prefix window)
+                stream.seek(0)
         # if not - we get data any without prefix
         # trying to detect type:
         # probably base64-encoded PSBT
@@ -736,9 +739,18 @@ class WalletManager(BaseApp):
                     if f[0].isdigit() and f[1] == 0x4000
                 ]
             )
-            return [self.load_wallet(self.path + ("/%d" % wid)) for wid in wallet_ids]
         except:
             return []
+        wallets = []
+        for wid in wallet_ids:
+            path = self.path + ("/%d" % wid)
+            try:
+                wallets.append(self.load_wallet(path))
+            except Exception as e:
+                # isolate a corrupt wallet folder: load_wallet already deleted
+                # it - skip it and keep the rest instead of losing every wallet
+                print("Failed to load wallet %d, skipping: %s" % (wid, e))
+        return wallets
 
     def load_wallet(self, path):
         """Loads a wallet with particular id"""
@@ -932,6 +944,10 @@ class WalletManager(BaseApp):
                 if wallets[wallet]["gaps"] is not None and gaps is not None:
                     wallets[wallet]["gaps"] = [max(g1,g2) for g1,g2 in zip(gaps, wallets[wallet]["gaps"])]
 
+            if inp.utxo is None:
+                # a PSBT input without witness_utxo/non_witness_utxo can't be
+                # signed: verify(ignore_missing=True) allows it, so say so
+                raise AppError("Input %d has no UTXO data" % i)
             value = inp.utxo.value
             fee += value
 

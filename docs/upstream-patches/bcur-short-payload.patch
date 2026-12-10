@@ -1,0 +1,51 @@
+diff --git a/libs/common/bcur.py b/libs/common/bcur.py
+index 2529adf..8d3f55e 100644
+--- a/libs/common/bcur.py
++++ b/libs/common/bcur.py
+@@ -93,27 +93,37 @@ def bcur_decode_stream(sin, sout, checksum=None, cbor=True, size=None):
+             raise ValueError("Failed to convert")
+         # if cbor_len is not defined yet, read it from the chunk we just decoded
+         if cbor_len is None:
+-            # update hash
+-            if checksum:
+-                h.update(outarr)
+             # decode len
+             b = outarr[0]
+             if b >= 0x40 and b < 0x58:
++                hdr = 1
+                 cbor_len = b - 0x40
+-                sout.write(outarr[1:], lout-1)
+-                ltot += lout-1
+             elif b == 0x58:
++                hdr = 2
+                 cbor_len = outarr[1]
+-                sout.write(outarr[2:], lout-2)
+-                ltot += lout-2
+             elif b == 0x59:
++                hdr = 3
+                 cbor_len = int.from_bytes(outarr[1:3], "big")
+-                sout.write(outarr[3:], lout-3)
+-                ltot += lout-3
+             elif b == 0x60:
++                hdr = 5
+                 cbor_len = int.from_bytes(outarr[1:5], "big")
+             else:
+                 raise ValueError("Invalid CBOR encoding")
++            # a short first window cannot hold the whole header
++            if lout < hdr:
++                raise ValueError("Invalid CBOR encoding")
++            # short payloads: the first window extends past the declared
++            # length (padding and bech32 checksum chars share it), so clamp
++            # the payload write to cbor_len
++            ln = lout - hdr
++            if cbor_len < ln:
++                ln = cbor_len
++            # update hash over the actual bytes only (header + payload), like
++            # the encoder hashes its prefix
++            if checksum:
++                h.update(outarr[:hdr+ln])
++            sout.write(outarr[hdr:], ln)
++            ltot += ln
+         else:
+             if cbor_len < ltot+lout:
+                 sout.write(outarr, cbor_len-ltot)

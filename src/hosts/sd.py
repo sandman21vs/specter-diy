@@ -184,4 +184,6 @@ class SDHost(Host):
             from qrencoder import LegacyBCUREncoder as EncoderCls
         if EncoderCls is not None:
             with EncoderCls(stream, tempfile=self.path+"/qrtmp") as enc:
+                # Fixed 480 px QR box on every panel (SOURCE kept this fixed
+                # at 720x1280; add_qrcode centers it) -- not a panel literal.
                 await self.manager.gui.qr_alert(title, msg, enc, note=note, qr_width=480)

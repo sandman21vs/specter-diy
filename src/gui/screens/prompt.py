@@ -1,6 +1,6 @@
 import lvgl as lv
 from .screen import Screen
-from ..common import add_label, add_button_pair
+from ..common import add_label, add_button_pair, HOR_RES
 from ..components import styles
 from ..decorators import on_release, cb_with_args
 
@@ -18,7 +18,9 @@ class Prompt(Screen):
             obj = self.note
         # LVGL 9.x: page replaced with scrollable obj
         self.page = lv.obj(self)
-        self.page.set_size(480, 600)
+        # Full panel width; the fixed height is a design choice SOURCE kept
+        # fixed at 720x1280 too (unlike Alert's page, which it re-derived).
+        self.page.set_size(HOR_RES, 600)
         self.page.add_style(styles["page"], 0)
         self.page.set_scrollbar_mode(lv.SCROLLBAR_MODE.OFF)
         self.message = add_label(message, scr=self.page)
@@ -41,9 +43,17 @@ class Prompt(Screen):
             self.icon.set_text(lv.SYMBOL.WARNING)
 
             # Align warning text
+            # LVGL9: read-backs during construction return pre-layout values
+            # -- warning.get_width() read back 0, centering the label on its
+            # own left edge (x = panel_width // 2, overflowing the panel).
+            # Resolve layout first (the idiom settings.py / qr.py / modal.py
+            # already use).
+            self.warning.update_layout()
+            self.cancel_button.update_layout()
             y_pos = self.cancel_button.get_y() - 60 # above the buttons
             x_pos = self.get_width() // 2 - self.warning.get_width() // 2 # in the center of the prompt
             self.warning.set_pos(x_pos, y_pos)
 
             # Align warning icon to the left of the title
             self.icon.align_to(self.title, lv.ALIGN.LEFT_MID, 90, 0)
+            self.icon.update_layout()

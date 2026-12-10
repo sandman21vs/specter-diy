@@ -12,12 +12,19 @@ class MnemonicScreen(Screen):
     def __init__(self, mnemonic="", title="Your recovery phrase:", note=None):
         super().__init__()
         self.title = add_label(title, scr=self, style="title")
+        self.note = None
         if note is not None:
-            lbl = add_label(note, scr=self, style="hint")
-            lbl.align_to(self.title, lv.ALIGN.OUT_BOTTOM_MID, 0, 5)
+            self.note = add_label(note, scr=self, style="hint")
+            self.note.align_to(self.title, lv.ALIGN.OUT_BOTTOM_MID, 0, 5)
         self.table = MnemonicTable(self)
         self.table.set_mnemonic(mnemonic)
-        self.table.align_to(self.title, lv.ALIGN.OUT_BOTTOM_MID, 0, 30)
+        # Anchor below the note when present so a multi-line note can't
+        # overlap the table; the gap keeps the previous top position for a
+        # one-line note.
+        if self.note is not None:
+            self.table.align_to(self.note, lv.ALIGN.OUT_BOTTOM_MID, 0, 10)
+        else:
+            self.table.align_to(self.title, lv.ALIGN.OUT_BOTTOM_MID, 0, 30)
 
         self.close_button = add_button(scr=self, callback=on_release(self.release))
 
@@ -26,9 +33,15 @@ class MnemonicScreen(Screen):
 class MnemonicPrompt(Prompt):
     def __init__(self, mnemonic="", title="Your recovery phrase:", note=None):
         super().__init__(title, message="", note=note)
-        table = MnemonicTable(self)
-        table.set_mnemonic(mnemonic)
-        table.align_to(self.title, lv.ALIGN.OUT_BOTTOM_MID, 0, 50)
+        self.table = MnemonicTable(self)
+        self.table.set_mnemonic(mnemonic)
+        # A note (e.g. the "this will REPLACE your current wallet key"
+        # warning) can be multi-line: anchor the table below it, not at a
+        # fixed offset from the title.
+        if note is not None:
+            self.table.align_to(self.note, lv.ALIGN.OUT_BOTTOM_MID, 0, 10)
+        else:
+            self.table.align_to(self.title, lv.ALIGN.OUT_BOTTOM_MID, 0, 50)
 
 
 class ExportMnemonicScreen(MnemonicScreen):
@@ -59,7 +72,11 @@ class NewMnemonicScreen(MnemonicScreen):
         self.edit_idx = None
         mnemonic = generator(12)
         super().__init__(mnemonic, title, note)
-        self.table.align_to(self.title, lv.ALIGN.OUT_BOTTOM_MID, 0, 50)
+        if self.note is not None:
+            # keeps the previous top position for a one-line note (title+50)
+            self.table.align_to(self.note, lv.ALIGN.OUT_BOTTOM_MID, 0, 27)
+        else:
+            self.table.align_to(self.title, lv.ALIGN.OUT_BOTTOM_MID, 0, 50)
         self.table.set_event_cb(self.on_word_click)
         # enable callbacks
         self.table.set_click(True)

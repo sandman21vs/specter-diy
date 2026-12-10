@@ -59,4 +59,6 @@ class App(BaseApp):
             with open(self.path + "/label", "w") as f:
                 f.write(label)
         except Exception:
-            return AppError("Failed to save new label")
+            # propagate so the host command reports the failure instead of
+            # success (process_host_request turns BaseError into a HostError)
+            raise AppError("Failed to save new label")

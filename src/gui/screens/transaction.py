@@ -2,7 +2,7 @@ import lvgl as lv
 import platform
 from helpers import conv_time
 from .prompt import Prompt
-from ..common import add_label, format_addr, styles
+from ..common import add_label, format_addr, styles, HOR_RES, VER_RES
 from ..decorators import on_release
 
 class TransactionScreen(Prompt):
@@ -29,12 +29,21 @@ class TransactionScreen(Prompt):
             self.details_sw.add_state(lv.STATE.CHECKED)
 
         # change page a bit
-        self.page.set_pos(0, lbl.get_y()+20)
-        self.page.set_size(480, 800-130-lbl.get_y())
+        page_y = lbl.get_y() + 20
+        page_h = VER_RES - 130 - lbl.get_y()
+        self.page.set_pos(0, page_y)
+        self.page.set_size(HOR_RES, page_h)
 
         self.page2 = lv.obj(self)
-        self.page2.set_pos(self.page.get_x(), self.page.get_y())
-        self.page2.set_size(self.page.get_width(), self.page.get_height())
+        # LVGL9: reading page.get_x/get_y/get_width/get_height back right
+        # after the resize returns the pre-resize layout values (the new
+        # geometry lands on a later layout pass), so copying them stranded
+        # page2 at the Prompt-era geometry -- on Tab5 it sat 40px higher and
+        # 420px shorter, and its transparent background let the toggle row
+        # show through under the details text (user-reported overlap).
+        # Set the same explicit values instead.
+        self.page2.set_pos(0, page_y)
+        self.page2.set_size(HOR_RES, page_h)
         self.page2.add_style(styles["page"], 0)
         self.page2.add_flag(lv.obj.FLAG.SCROLLABLE)
         self.page2.set_scroll_dir(lv.DIR.VER)
@@ -146,14 +155,14 @@ class TransactionScreen(Prompt):
                     seq_text = "Non-standard"
                 seqlbl.set_text("Seq: 0x%08X (%s)" % (sequence, seq_text))
                 seqlbl.add_style(style_gray, 0)
-                seqlbl.align(lbl, lv.ALIGN.OUT_BOTTOM_LEFT, 0, 5)
+                seqlbl.align_to(lbl, lv.ALIGN.OUT_BOTTOM_LEFT, 0, 5)
                 seqlbl.set_x(60)
                 lbl = seqlbl
                 if is_relative_locktime:
                     rltlbl = lv.label(self.page2)
                     rltlbl.add_style(style_gray, 0)
                     rltlbl.set_text(self.relative_locktime_to_text(sequence))
-                    rltlbl.align(lbl, lv.ALIGN.OUT_BOTTOM_LEFT, 15, 5)
+                    rltlbl.align_to(lbl, lv.ALIGN.OUT_BOTTOM_LEFT, 15, 5)
                     lbl = rltlbl
             if inp.get("sighash", ""):
                 shlbl = lv.label(self.page2)
@@ -169,8 +178,13 @@ class TransactionScreen(Prompt):
         meta_outputs_len = len(meta["outputs"])
         lbl = add_label("%d %s" % (meta_outputs_len, "OUTPUT" if meta_outputs_len == 1 else "OUTPUTS"), scr=self.page2)
         lbl.add_style(style, 0)
-        lbl.align(lv.ALIGN.TOP_MID, 0, 0)
-        lbl.set_y(obj.get_y() + obj.get_height() + 30)
+        # LVGL9: obj.get_y()/get_height() read back pre-layout values here
+        # (the input cascade is not laid out yet), which stranded this header
+        # at y=55 -- on top of the input section, and its output cascade
+        # landed on the input rows too (the user-reported details overlap;
+        # the explicit set_y is permanent, no later layout pass corrects it).
+        # Cascade with align_to like every other site in this file.
+        lbl.align_to(obj, lv.ALIGN.OUT_BOTTOM_MID, 0, 30)
         for i, out in enumerate(meta["outputs"]):
             idxlbl = lv.label(self.page2)
             idxlbl.set_text("%d:" % i)
@@ -220,7 +234,7 @@ class TransactionScreen(Prompt):
         verlbl.add_style(style_gray, 0)
         verlbl.set_text("Transaction Version: %d" % meta["tx_version"])
         # If the fee label is present, we want to be close to it. Otherwise, we want a larger margin.
-        verlbl.align(lbl, lv.ALIGN.OUT_BOTTOM_LEFT, 0, 5 if fee else 30)
+        verlbl.align_to(lbl, lv.ALIGN.OUT_BOTTOM_LEFT, 0, 5 if fee else 30)
         verlbl.set_x(30)
         locktime = meta["locktime"]
         if all(inp["sequence"] == 0xFFFFFFFF for inp in meta["inputs"]):
@@ -228,28 +242,28 @@ class TransactionScreen(Prompt):
             ltlbl = lv.label(self.page2)
             ltlbl.add_style(style_gray, 0)
             ltlbl.set_text("Locktime: %d" % locktime)
-            ltlbl.align(verlbl, lv.ALIGN.OUT_BOTTOM_LEFT, 0, 5)
+            ltlbl.align_to(verlbl, lv.ALIGN.OUT_BOTTOM_LEFT, 0, 5)
             ltdiabledlbl = lv.label(self.page2)
             ltdiabledlbl.add_style(style_warning, 0)
             ltdiabledlbl.set_text("All inputs have locktime disabled!" if meta["inputs"] else "No inputs!")
-            ltdiabledlbl.align(ltlbl, lv.ALIGN.OUT_BOTTOM_LEFT, 15, 5)
+            ltdiabledlbl.align_to(ltlbl, lv.ALIGN.OUT_BOTTOM_LEFT, 15, 5)
         elif locktime <= 499999999:
             # Block height. See: https://learnmeabitcoin.com/technical/transaction/locktime
             ltlbl = lv.label(self.page2)
             ltlbl.add_style(style_gray, 0)
             ltlbl.set_text("Locktime: %d (Block Height)" % locktime)
-            ltlbl.align(verlbl, lv.ALIGN.OUT_BOTTOM_LEFT, 0, 5)
+            ltlbl.align_to(verlbl, lv.ALIGN.OUT_BOTTOM_LEFT, 0, 5)
         else:
             # Block timestamp. See: https://learnmeabitcoin.com/technical/transaction/locktime
             ltlbl = lv.label(self.page2)
             ltlbl.add_style(style_gray, 0)
             ltlbl.set_text("Locktime: %d (Timestamp)" % locktime)
-            ltlbl.align(verlbl, lv.ALIGN.OUT_BOTTOM_LEFT, 0, 5)
+            ltlbl.align_to(verlbl, lv.ALIGN.OUT_BOTTOM_LEFT, 0, 5)
             mp_time = conv_time(locktime)
             ltdatelbl = lv.label(self.page2)
             ltdatelbl.add_style(style_gray, 0)
             ltdatelbl.set_text("%04d-%02d-%02d %02d:%02d:%02d UTC" % mp_time[:6])
-            ltdatelbl.align(ltlbl, lv.ALIGN.OUT_BOTTOM_LEFT, 15, 5)
+            ltdatelbl.align_to(ltlbl, lv.ALIGN.OUT_BOTTOM_LEFT, 15, 5)
 
         self.toggle_details()
 

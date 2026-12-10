@@ -1,6 +1,7 @@
 /**
  * @file p4camera.h
- * @brief MIPI-CSI camera capture for the Waveshare ESP32-P4 4.3-C.
+ * @brief MIPI-CSI camera capture for the specter boards: Waveshare
+ * ESP32-P4 4.3-C (OV5647/SC2336) and M5Stack Tab5 (SC202CS).
  */
 
 #ifndef P4CAMERA_H
@@ -17,14 +18,17 @@ typedef enum {
     P4CAM_SENSOR_NONE = 0,
     P4CAM_SENSOR_OV5647,
     P4CAM_SENSOR_SC2336,
+    P4CAM_SENSOR_SC202CS,
 } p4camera_sensor_t;
 
 /**
  * @brief Inicializa a camera em tons de cinza.
  *
- * Reusa o barramento I2C do p4board -- nesta placa o SCCB da camera e o touch
- * compartilham GPIO 8/7, e abrir um segundo master bus nos mesmos pinos falha.
- * Exige que p4board_touch_init() tenha rodado antes.
+ * Reusa o barramento I2C do board (p4board na Waveshare, tab5board na Tab5):
+ * o SCCB da camera compartilha o bus com outros dispositivos -- touch na
+ * Waveshare (GPIO 8/7), PI4IOE/touch na Tab5 (GPIO 31/32) -- e abrir um
+ * segundo master bus nos mesmos pinos falha. Exige que o bus do board ja
+ * exista: p4board_touch_init() na Waveshare, o display init na Tab5.
  */
 esp_err_t p4camera_init(void);
 void p4camera_deinit(void);

@@ -22,8 +22,8 @@ class QRAlert(Alert):
         self.qr.align_to(self.page, lv.ALIGN.TOP_MID, 0, 20)
         self.message.align_to(self.qr, lv.ALIGN.OUT_BOTTOM_MID, 0, 20)
         if transcribe:
-            btn = add_button("Toggle transcribe", on_release(self.toggle_transcribe), scr=self)
-            btn.align_to(self.message, lv.ALIGN.OUT_BOTTOM_MID, 0, 20)
+            self.transcribe_btn = add_button("Toggle transcribe", on_release(self.toggle_transcribe), scr=self)
+            self.transcribe_btn.align_to(self.message, lv.ALIGN.OUT_BOTTOM_MID, 0, 20)
 
     def toggle_transcribe(self):
         self.qr.spacing = 0 if self.qr.spacing else 3

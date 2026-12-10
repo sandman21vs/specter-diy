@@ -8,6 +8,7 @@ class QREncoder:
     """A simple encoder that just splits the data into chunks"""
     is_infinite = False
     MAX_PREFIX_LEN = 0
+    FILE_MODE = "r"
 
     def __init__(self, stream, part_len=300, tempfile=None):
         if tempfile is None:
@@ -60,7 +61,7 @@ class QREncoder:
 
     def __enter__(self):
         if self.f is None:
-            self.f = open(self.tempfile, "r")
+            self.f = open(self.tempfile, self.FILE_MODE)
         return self
 
     def __exit__(self, exc_type, exc_value, exc_tb):
@@ -106,6 +107,7 @@ class LegacyBCUREncoder(QREncoder):
 class CryptoPSBTEncoder(QREncoder):
     is_infinite = True
     MAX_PREFIX_LEN = 22
+    FILE_MODE = "rb"
 
     def __init__(self, *args, **kwargs):
         self.encoder = None

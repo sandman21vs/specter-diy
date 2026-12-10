@@ -1,13 +1,15 @@
 """Some commonly used functions, like helpers"""
 import lvgl as lv
 from micropython import const
+# Panel resolution comes from the platform seam instead of a hardcoded
+# 480x800: simulator/Waveshare/F469 keep those values, the M5Stack Tab5
+# reports 720x1280. Plain ints -- screens do arithmetic with them.
+from platform import HOR_RES, VER_RES
 from .components import QRCode, styles
 from .decorators import feed_touch_on_pressing
 
 PADDING = const(20)
 BTN_HEIGHT = const(70)
-HOR_RES = const(480)
-VER_RES = const(800)
 QR_PADDING = const(40)
 QR_WIDTH = const(320)
 FONT_SCALE_MINUS_TWO_PT = const(238)  # 26 / 28 * LVGL's 256 scale.
@@ -241,8 +243,10 @@ def add_label(text, y=PADDING, scr=None, style=None, width=None):
     return lbl
 
 
-def add_button(text=None, callback=None, scr=None, y=700):
+def add_button(text=None, callback=None, scr=None, y=VER_RES - BTN_HEIGHT - 30):
     """Helper function that creates a button with a text label"""
+    # Default y anchors the button 30 px above the panel bottom (BTN_HEIGHT +
+    # margin) -- SOURCE's formula for the old fixed default.
     if scr is None:
         scr = lv.screen_active()
     btn = lv.button(scr)
@@ -264,7 +268,7 @@ def add_button(text=None, callback=None, scr=None, y=700):
     return btn
 
 
-def add_button_pair(text1, callback1, text2, callback2, scr=None, y=700):
+def add_button_pair(text1, callback1, text2, callback2, scr=None, y=VER_RES - BTN_HEIGHT - 30):
     """Helper function that creates a button with a text label"""
     btn1 = add_button(text1, callback1, scr=scr, y=y)
     btn2 = add_button(text2, callback2, scr=scr, y=y)
@@ -295,10 +299,13 @@ def add_qrcode(text, y=QR_PADDING, scr=None, style=None, width=None):
         width = QR_WIDTH
 
     qr = QRCode(scr)
+    # set the text BEFORE set_size: QRCode.set_size re-runs set_text with the
+    # current text (set_text(self.encoder or self._text)), so calling it first
+    # would encode the placeholder, not the final payload
+    qr.set_text(text)
     qr.set_size(width)
     qr.set_qr_inset(13)
     qr.set_fixed_size(True)
-    qr.set_text(text)
     qr.align_to(scr, lv.ALIGN.TOP_MID, 0, y)
     return qr
 
