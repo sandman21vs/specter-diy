@@ -64,6 +64,37 @@ def setup_native_stubs():
         pyb.UART = lambda *args, **kwargs: None
         pyb.USB_VCP = lambda *args, **kwargs: None
 
+        class _DummyPinNamespace:
+            """Stands in for pyb.Pin.cpu.<NAME> (e.g. Pin.cpu.A2)"""
+            def __getattr__(self, name):
+                return name
+
+        class _DummyPin:
+            cpu = _DummyPinNamespace()
+
+        pyb.Pin = _DummyPin
+
+    uscard = _ensure_module("uscard")
+    if not hasattr(uscard, "SmartcardException"):
+        # keystore.javacard.applets.applet imports it
+        uscard.SmartcardException = type("SmartcardException", (Exception,), {})
+    if not hasattr(uscard, "Reader"):
+        class _NoCard:
+            """A contact reader with no card inserted"""
+            T1_protocol = 1
+
+            def isCardInserted(self):
+                return False
+
+        class _DummyReader:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def createConnection(self):
+                return _NoCard()
+
+        uscard.Reader = _DummyReader
+
     lvgl = _ensure_module("lvgl")
     if not hasattr(lvgl, "SYMBOL"):
         class _Symbol:
