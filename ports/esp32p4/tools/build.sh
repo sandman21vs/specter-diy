@@ -22,6 +22,7 @@
 
 set -euo pipefail
 . "$(dirname -- "$0")/env.sh" > /dev/null
+"$P4_DIR/tools/patch-micropython.sh"
 
 if [ "${P4_REV3:-0}" = "1" ]; then
   BUILD_NAME=build-W43-rev3
