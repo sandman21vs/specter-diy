@@ -13,6 +13,9 @@ keystore.
 </p>
 <p align="center"><sub>Photos: <a href="https://www.waveshare.com/esp32-p4-wifi6-touch-lcd-4.3.htm">Waveshare</a>.</sub></p>
 
+**[User guide](https://sandman21vs.github.io/specter-diy/docs/)** ·
+**[Web flasher](https://sandman21vs.github.io/specter-diy/)**
+
 > [!WARNING]
 > **Work in progress. Do not use with real funds.** The firmware is built in a
 > development profile: no Secure Boot, no flash encryption, no eFuses burned.

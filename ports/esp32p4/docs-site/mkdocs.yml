@@ -1,0 +1,68 @@
+# User guide of the ESP32-P4 port. Published by tools/publish-flasher.sh
+# under /docs/ of the flasher page. Preview:
+#   pip install -r ports/esp32p4/docs-site/requirements.txt && mkdocs serve -f ports/esp32p4/docs-site/mkdocs.yml
+site_name: Specter-DIY on ESP32-P4
+site_url: https://sandman21vs.github.io/specter-diy/docs/
+site_description: How to install and use the unofficial Specter-DIY port for the Waveshare ESP32-P4 4.3" board
+repo_url: https://github.com/sandman21vs/specter-diy
+repo_name: sandman21vs/specter-diy
+edit_uri: edit/esp32-p4-port/ports/esp32p4/docs-site/docs/
+theme:
+  name: material
+  font: false
+  icon:
+    logo: material/chip
+  palette:
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: black
+      accent: orange
+      toggle: {icon: material/weather-night, name: Light mode}
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: black
+      accent: orange
+      toggle: {icon: material/weather-sunny, name: Dark mode}
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.footer
+    - navigation.top
+    - search.highlight
+    - content.action.edit
+extra_css: [extra.css]
+plugins: [search]
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc: {permalink: true}
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+nav:
+  - Home: index.md
+  - Getting started:
+      - What you need: parts.md
+      - Install the firmware: install.md
+      - First start and PIN: first-start.md
+  - Using it:
+      - Create or load a key: use/keys.md
+      - The main menu: use/main-menu.md
+      - Connect a wallet app: use/connect.md
+      - Receive bitcoin: use/receive.md
+      - Sign a transaction: use/sign.md
+      - Save and back up the key: use/backup.md
+      - Settings: use/settings.md
+  - Extra hardware:
+      - Smartcard hat: hardware/smartcard.md
+      - NFC reader: hardware/nfc.md
+  - Interface test: interfaces.md
+  - Security: security.md
+  - Help:
+      - Troubleshooting: troubleshooting.md
+      - FAQ: faq.md
+      - Links: links.md
