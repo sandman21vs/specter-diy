@@ -38,6 +38,7 @@ class AppScreen(SpecterGuiElement):
         self.context_bar = None
         self.battery = None
         self.view = None
+        self._opaque_views = []
 
         needs_bar = (
             (self.context == Context.SEED and self.active_seed is not None)
@@ -130,11 +131,22 @@ class AppScreen(SpecterGuiElement):
         new_view = self.view
         set_pos(new_view, 0, 0)
         set_size(new_view, width, height)
+        # Specter: only the app screen paints a background, painting the same
+        # one on every level makes animations slow. Views that slide over each
+        # other need their own while they move.
+        self._opaque_views = [v for v in (old_view, new_view)
+                              if v.get_style_bg_opa(0) < lv.OPA.COVER]
+        for view in self._opaque_views:
+            view.set_style_bg_color(self.get_style_bg_color(0), 0)
+            view.set_style_bg_opa(lv.OPA.COVER, 0)
 
         return old_view, new_view, width, height
 
     def finish_view_transition(self, old_view):
         """Delete the previous view and restore normal content layout."""
+        for view in self._opaque_views:
+            view.set_style_bg_opa(lv.OPA.TRANSP, 0)
+        self._opaque_views = []
         if old_view is not None:
             old_view.delete()
         self._restore_view_layout()
