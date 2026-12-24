@@ -1,5 +1,4 @@
 """Runs what a draft interface asks for with the existing firmware code"""
-import os
 
 import os
 
