@@ -74,6 +74,10 @@ stage_profile() {
   for f in flasher_args.json bootloader.bin partition-table.bin; do
     [ -f "$fw/$f" ] || { echo "o zip $zip nao tem $f" >&2; exit 1; }
   done
+  # Uma versao com depuracao pelo USB nunca pode ser publicada, ver README.
+  if grep -qa SPECTER-USB-DEBUG-BUILD "$fw"/*.bin; then
+    echo "o zip $zip foi compilado com depuracao pelo USB" >&2; exit 1
+  fi
   gh release view "$tag" -R "$REPO" --json tagName,url,publishedAt \
     --jq "{tag: .tagName, url: .url, published: .publishedAt, zip: \"$zip\"}" > "$fw/release.json"
 }

@@ -55,3 +55,12 @@ CONFIG_ESP_VIDEO_ENABLE_DVP_VIDEO_DEVICE=n
 # que tinha ~470 KB livres.
 CONFIG_CACHE_L2_CACHE_256KB=y
 CONFIG_CACHE_L2_CACHE_LINE_128B=y
+
+# --- Depuracao pelo cabo USB ---
+#
+# Desligada. Para ligar numa copia de desenvolvimento, troque por
+# CONFIG_SPECTER_USB_DEBUG=y ou, para nao mexer num arquivo do git, ponha essa
+# linha em sdkconfig.local, nesta pasta. INSEGURA: quem tiver o cabo ve a tela,
+# inclusive as palavras da chave, e controla a placa. Ver "Depuracao pelo cabo
+# USB" no README.
+CONFIG_SPECTER_USB_DEBUG=n

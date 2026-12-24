@@ -1,0 +1,15 @@
+menu "Specter"
+
+    config SPECTER_USB_DEBUG
+        bool "See and control the screen over the USB cable (INSECURE)"
+        default n
+        help
+            Adds a debug server on the UART connector of the board. A computer
+            can take screenshots, send touches, measure the drawing speed and
+            run Python code while the firmware is running.
+
+            Whoever holds the cable sees recovery phrases and controls the
+            device. Only for development, with keys that hold no real funds.
+            tools/build.sh package always builds without it.
+
+endmenu

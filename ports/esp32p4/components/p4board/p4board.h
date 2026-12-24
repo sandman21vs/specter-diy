@@ -25,6 +25,8 @@ esp_err_t p4board_present_framebuffer(const uint16_t *framebuffer);
 esp_err_t p4board_present_begin(const uint16_t *framebuffer);
 esp_err_t p4board_present_finish(void);
 esp_err_t p4board_flush(uint16_t y, uint16_t height);
+/* The frame on the panel, or about to be. Only in USB debug builds. */
+const uint16_t *p4board_visible_framebuffer(void);
 
 /* Touch */
 typedef struct {

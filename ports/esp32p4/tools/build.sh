@@ -5,7 +5,8 @@
 #   ports/esp32p4/tools/build.sh flash  [PORTA]   grava bootloader, particoes e app
 #   ports/esp32p4/tools/build.sh erase  [PORTA]   apaga a flash inteira
 #   ports/esp32p4/tools/build.sh clean            apaga o diretorio de build
-#   ports/esp32p4/tools/build.sh package [NOME]   monta o zip do web flasher
+#   ports/esp32p4/tools/build.sh package [NOME]   compila sem depuracao e monta
+#                                                 o zip do web flasher
 #
 # Sem PORTA, usa $PORT ou tenta detectar a ponte serial da placa.
 # Rode tools/setup.sh uma vez antes.
@@ -32,7 +33,47 @@ else
   P4_REV3_FLAG=0
   ZIP_BOARD=wave_43
 fi
+P4_RELEASE="${P4_RELEASE:-0}"
+
+# Depuracao pelo cabo USB (CONFIG_SPECTER_USB_DEBUG, ver README). Fica em outro
+# diretorio de build para nunca se misturar com o que vai para uma release.
+usb_debug_on() {
+  local f v=n
+  [ "$P4_RELEASE" = "1" ] && return 1
+  for f in sdkconfig.board sdkconfig.local; do
+    [ -f "$MP_BOARD_DIR/$f" ] || continue
+    v="$(sed -n 's/^CONFIG_SPECTER_USB_DEBUG=\([yn]\).*/\1/p' "$MP_BOARD_DIR/$f" | tail -1 | grep . || echo "$v")"
+  done
+  [ "$v" = y ]
+}
+# O pacote e sempre a versao sem depuracao.
+[ "${1:-build}" = package ] && P4_RELEASE=1
+if usb_debug_on; then
+  BUILD_NAME="$BUILD_NAME-debug"
+  echo "USB debug ON (insecure, development only): $BUILD_NAME" >&2
+fi
 BUILD_DIR="$MICROPYTHON_DIR/ports/esp32/$BUILD_NAME"
+
+# Texto que so existe na imagem com depuracao (components/usb_debug).
+refuse_debug_image() {
+  if grep -qa SPECTER-USB-DEBUG-BUILD "$1"; then
+    echo "refusing: $1 was built with USB debug" >&2
+    exit 1
+  fi
+}
+
+compile() {
+  # Metadados do git exibidos pelo app; opcional, o app cai em "unknown".
+  (cd "$SPECTER_DIR" && python tools/embed_git_info.py src/git_info.py > /dev/null 2>&1) || true
+  (cd "$MICROPYTHON_DIR/ports/esp32"
+   idf.py -D MICROPY_BOARD="$MP_BOARD" \
+          -D MICROPY_BOARD_DIR="$MP_BOARD_DIR" \
+          -D USER_C_MODULES="$MP_USER_C_MODULES" \
+          -D EXTRA_COMPONENT_DIRS="$MP_EXTRA_COMPONENTS" \
+          -D P4_REV3="$P4_REV3_FLAG" \
+          -D P4_RELEASE="$P4_RELEASE" \
+          -B "$BUILD_NAME" build)
+}
 
 detect_port() {
   local p
@@ -58,15 +99,7 @@ esptool() {
 
 case "${1:-build}" in
   build)
-    # Metadados do git exibidos pelo app; opcional, o app cai em "unknown".
-    (cd "$SPECTER_DIR" && python tools/embed_git_info.py src/git_info.py > /dev/null 2>&1) || true
-    cd "$MICROPYTHON_DIR/ports/esp32"
-    idf.py -D MICROPY_BOARD="$MP_BOARD" \
-           -D MICROPY_BOARD_DIR="$MP_BOARD_DIR" \
-           -D USER_C_MODULES="$MP_USER_C_MODULES" \
-           -D EXTRA_COMPONENT_DIRS="$MP_EXTRA_COMPONENTS" \
-           -D P4_REV3="$P4_REV3_FLAG" \
-           -B "$BUILD_NAME" build
+    compile
     echo
     echo "Firmware: $BUILD_DIR"
     ;;
@@ -95,7 +128,9 @@ case "${1:-build}" in
     # e por ele que o publish-flasher.sh separa as duas familias.
     NAME="${2:-$(cd "$SPECTER_DIR" && git rev-parse --short HEAD)}"
     ZIP_NAME="specter-diy-$ZIP_BOARD-$NAME.zip"
-    [ -f "$BUILD_DIR/micropython.bin" ] || { echo "compile antes: $0 build" >&2; exit 1; }
+    # Compila aqui, sem depuracao: o ultimo "build" pode ter sido com ela.
+    compile
+    refuse_debug_image "$BUILD_DIR/micropython.bin"
     STAGE="$(mktemp -d)"
     trap 'rm -rf "$STAGE"' EXIT
     cp "$BUILD_DIR/bootloader/bootloader.bin" "$STAGE/"

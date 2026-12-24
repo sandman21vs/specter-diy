@@ -221,6 +221,54 @@ sobre os bytes errados, e a ROM passa a mostrar `SHA-256 comparison failed`
 em todo boot (sobe mesmo assim, mas com secure boot não subiria). O flasher e o
 `build.sh flash` agora gravam com `keep`, sem tocar no cabeçalho.
 
+## Depuração pelo cabo USB
+
+> **Insegura de propósito.** Quem tiver o cabo vê a tela, inclusive as palavras
+> da chave, toca nela e executa Python na placa. Use só com chaves de teste.
+
+Se você está desenvolvendo com ajuda de uma IA, ou quer testar as telas por
+script, dá para compilar o firmware com um servidor de depuração no conector
+UART. O computador passa a tirar capturas de tela, tocar, digitar, ler os
+textos, medir quanto cada quadro demora e ler os erros.
+
+Vem **desligada**. Quem baixa o repositório e compila não leva esse código. Para
+ligar:
+
+```sh
+# só neste computador, sem mexer em arquivo do git (sdkconfig.local é ignorado)
+echo CONFIG_SPECTER_USB_DEBUG=y > ports/esp32p4/boards/WAVESHARE_P4_43/sdkconfig.local
+
+ports/esp32p4/tools/build.sh          # P4_REV3=1 antes, para placas v3.x
+ports/esp32p4/tools/build.sh flash
+```
+
+Também dá para trocar o valor em `sdkconfig.board`. Uma tarja vermelha fixa no
+rodapé, "USB DEBUG - NOT SECURE", mostra que a versão é essa. No computador, no
+ambiente do ESP-IDF (`. ports/esp32p4/tools/env.sh`):
+
+```sh
+python ports/esp32p4/tools/p4debug.py info
+python ports/esp32p4/tools/p4debug.py shot tela.png
+python ports/esp32p4/tools/p4debug.py tap "Settings" , wait 500 , shot settings.png
+python ports/esp32p4/tools/p4debug.py perf tap "Settings"
+python ports/esp32p4/tools/p4debug.py --help
+```
+
+O que ela **não** testa: o toque real no vidro, brilho e cores do painel, a
+câmera e os cartões. `key` aciona a tecla direto, sem passar pelo toque.
+
+**Releases.** `build.sh package` sempre compila sem a depuração, num diretório
+próprio e ignorando o `sdkconfig.local`, e recusa a imagem se encontrar a marca
+dela. `publish-flasher.sh` faz a mesma checagem nos zips.
+
+A opção controla só esse servidor. O console do MicroPython no conector UART
+existe em todas as versões deste port, com ou sem ela, e também dá acesso à
+placa.
+
+Peças: `idf_components/usb_debug` (a opção), `components/usb_debug` (captura e
+toque, em C), `debug/usbdebug.py` (o servidor) e `tools/p4debug.py` (o lado do
+computador).
+
 ## Fase 2 — display e touch sob MicroPython
 
 Board `WAVESHARE_P4_43` e módulo C `p4board`, **validados no hardware**.

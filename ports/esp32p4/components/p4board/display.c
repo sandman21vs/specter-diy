@@ -38,6 +38,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "p4board.h"
+#include "sdkconfig.h"
 
 #define ARRAY_SIZE(values) (sizeof(values) / sizeof((values)[0]))
 #define BACKLIGHT_DUTY_MAX 1023U
@@ -567,3 +568,12 @@ esp_err_t p4board_flush(uint16_t y, uint16_t height) {
         framebuffer_size);
     return p4board_present_framebuffer(lcd_framebuffers[next_framebuffer]);
 }
+
+#if CONFIG_SPECTER_USB_DEBUG
+const uint16_t *p4board_visible_framebuffer(void) {
+    if (!dpi_panel) {
+        return NULL;
+    }
+    return lcd_framebuffers[present_pending ? pending_framebuffer : displayed_framebuffer];
+}
+#endif

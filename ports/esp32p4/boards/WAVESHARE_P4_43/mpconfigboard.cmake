@@ -36,4 +36,39 @@ set(SDKCONFIG_DEFAULTS
     ${_P4_PARTITIONS_SDKCONFIG}
 )
 
-set(MICROPY_FROZEN_MANIFEST ${CMAKE_CURRENT_LIST_DIR}/manifest.py)
+# Settings of this computer only, ignored by git. Not used for release builds.
+if(NOT P4_RELEASE AND EXISTS ${CMAKE_CURRENT_LIST_DIR}/sdkconfig.local)
+    list(APPEND SDKCONFIG_DEFAULTS ${CMAKE_CURRENT_LIST_DIR}/sdkconfig.local)
+endif()
+
+# USB debug: off in releases no matter what the files above say.
+if(P4_RELEASE)
+    file(WRITE ${CMAKE_BINARY_DIR}/sdkconfig.release "CONFIG_SPECTER_USB_DEBUG=n\n")
+    list(APPEND SDKCONFIG_DEFAULTS ${CMAKE_BINARY_DIR}/sdkconfig.release)
+endif()
+
+# The Python half has to be frozen along with it, and the manifest is needed
+# before the IDF evaluates the sdkconfig. Same rule as there: the last one wins.
+set(_P4_USB_DEBUG n)
+foreach(_file ${SDKCONFIG_DEFAULTS})
+    file(STRINGS ${_file} _lines REGEX "^CONFIG_SPECTER_USB_DEBUG=")
+    foreach(_line ${_lines})
+        string(REGEX REPLACE "^CONFIG_SPECTER_USB_DEBUG=([yn]).*" "\\1" _P4_USB_DEBUG ${_line})
+    endforeach()
+endforeach()
+
+# The IDF keeps the sdkconfig of the previous build and ignores new defaults.
+# Start over when this option changed.
+if(EXISTS ${SDKCONFIG})
+    file(STRINGS ${SDKCONFIG} _lines REGEX "^CONFIG_SPECTER_USB_DEBUG=y")
+    if((_P4_USB_DEBUG STREQUAL "y" AND NOT _lines) OR (_P4_USB_DEBUG STREQUAL "n" AND _lines))
+        file(REMOVE ${SDKCONFIG})
+    endif()
+endif()
+
+if(_P4_USB_DEBUG STREQUAL "y")
+    message(WARNING "USB debug is ON: whoever holds the cable sees and controls this device")
+    set(MICROPY_FROZEN_MANIFEST ${CMAKE_CURRENT_LIST_DIR}/manifest_debug.py)
+else()
+    set(MICROPY_FROZEN_MANIFEST ${CMAKE_CURRENT_LIST_DIR}/manifest.py)
+endif()

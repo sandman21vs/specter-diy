@@ -23,6 +23,10 @@
 #include "lv_conf.h"
 #include "lvgl.h"
 #include "p4board.h"
+#include "sdkconfig.h"
+#if CONFIG_SPECTER_USB_DEBUG
+#include "../usb_debug/usb_debug.h"
+#endif
 
 static const char *TAG = "lv-p4";
 static bool flush_error_reported;
@@ -159,6 +163,13 @@ void touchpad_init(void) {
 
 static void touchpad_read(lv_indev_t *indev, lv_indev_data_t *data) {
     (void)indev;
+#if CONFIG_SPECTER_USB_DEBUG
+    bool debug_pressed;
+    if (usb_debug_touch(&data->point.x, &data->point.y, &debug_pressed)) {
+        data->state = debug_pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+        return;
+    }
+#endif
     /* O LVGL espera a ultima posicao conhecida junto com o estado RELEASED,
      * senao um toque que termina fora do widget cancela o clique. */
     static int32_t last_x = 0;
