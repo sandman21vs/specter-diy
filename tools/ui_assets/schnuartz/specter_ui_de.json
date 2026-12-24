@@ -1,0 +1,1050 @@
+{
+  "_metadata": {
+    "language_code": "de",
+    "language_name": "Deutsch",
+    "version": "1.0",
+    "description": "German language file for Specter UI"
+  },
+  "translations": {
+    "MAIN_MENU_TITLE": {
+      "text": "Was möchtest du tun?",
+      "ref_en": "What do you want to do?"
+    },
+    "MAIN_MENU_BACKUP_SECTION": {
+      "text": "Daten sichern",
+      "ref_en": "Save data"
+    },
+    "MAIN_MENU_BACKUP_SEED": {
+      "text": "Seedphrase sichern",
+      "ref_en": "Backup Seedphrase"
+    },
+    "HELP_BACKUP_SEED": {
+      "text": "Du hast mindestens einen Seed geladen, der nicht gesichert ist. Wenn du das Gerät ausschaltest, ohne ein Backup zu erstellen, könnten die Coins dieses Seeds dauerhaft verloren gehen.",
+      "ref_en": "You have at least one seed loaded that is not backed up. Turning off the device without backing up may result in permanent loss of funds for that seed."
+    },
+    "MAIN_MENU_SCAN_QR": {
+      "text": "QR-Code scannen",
+      "ref_en": "Scan QR"
+    },
+    "HELP_SCAN_QR": {
+      "text": "Verwende die Kamera um einen QR-Code zu scannen. Dies kann verwendet werden um Transaktionen zu empfangen, Wallet-Deskriptoren zu importieren oder PSBTs (Partially Signed Bitcoin Transactions) zum Signieren zu verarbeiten.",
+      "ref_en": "Use the camera to scan a QR code. This can be used to receive transactions, import wallet descriptors, or process PSBTs (Partially Signed Bitcoin Transactions) for signing."
+    },
+    "MAIN_MENU_LOAD_FROM_SD": {
+      "text": "von SD-Karte laden",
+      "ref_en": "Load from SD-Card"
+    },
+    "MAIN_MENU_PROCESS_INPUT": {
+      "text": "Eingabe verarbeiten",
+      "ref_en": "Process input"
+    },
+    "MAIN_MENU_SIGN_MESSAGE": {
+      "text": "Nachricht signieren",
+      "ref_en": "Sign Message"
+    },
+    "MAIN_MENU_CONNECT_SECTION": {
+      "text": "Verbinden",
+      "ref_en": "Connect"
+    },
+    "MAIN_MENU_CONNECT_COMPANION": {
+      "text": "Companion App verbinden",
+      "ref_en": "Connect Companion App"
+    },
+    "WALLET_MENU_EXPLORE": {
+      "text": "Erkunden",
+      "ref_en": "Explore"
+    },
+    "WALLET_MENU_VIEW_ADDRESSES": {
+      "text": "Adressen anzeigen",
+      "ref_en": "View Addresses"
+    },
+    "WALLET_MENU_VIEW_SIGNERS": {
+      "text": "Signierer anzeigen",
+      "ref_en": "View Signers"
+    },
+    "WALLET_MENU_MANAGE": {
+      "text": "Verwalten",
+      "ref_en": "Manage"
+    },
+    "WALLET_MENU_MANAGE_DESCRIPTOR": {
+      "text": "Descriptor verwalten",
+      "ref_en": "View/Edit Descriptor"
+    },
+    "WALLET_MENU_CHANGE_NETWORK": {
+      "text": "Netzwerk wechseln",
+      "ref_en": "Change Network"
+    },
+    "WALLET_MENU_SELECT_ACCOUNT": {
+      "text": "Konto",
+      "ref_en": "Account"
+    },
+    "WALLET_MENU_CONNECT_EXPORT": {
+      "text": "Verbinden/Exportieren",
+      "ref_en": "Connect/Export"
+    },
+    "WALLET_MENU_EXPORT_DATA": {
+      "text": "Daten exportieren",
+      "ref_en": "Export Data"
+    },
+    "ADD_WALLET_IMPORT_FROM": {
+      "text": "Seedphrase importieren von",
+      "ref_en": "Import from"
+    },
+    "ADD_WALLET_CUSTOMIZE": {
+      "text": "Anpassen",
+      "ref_en": "Customize"
+    },
+    "ADD_WALLET_CREATE_CUSTOM": {
+      "text": "Eigenen Descriptor erstellen",
+      "ref_en": "Create Custom Descriptor"
+    },
+    "ADD_WALLET_THRESHOLD": {
+      "text": "Quorum:",
+      "ref_en": "Threshold: "
+    },
+    "ADD_WALLET_SIGNERS": {
+      "text": "Signierer:",
+      "ref_en": "Signers: "
+    },
+    "ADD_WALLET_CUSTOM": {
+      "text": "Eigenes",
+      "ref_en": "Custom"
+    },
+    "ADD_WALLET_ENABLE_INTERFACES": {
+      "text": "Schnittstellen aktivieren",
+      "ref_en": "Enable Interfaces"
+    },
+    "GENERATE_SEED_FINGERPRINT": {
+      "text": "Fingerprint:",
+      "ref_en": "Fingerprint: "
+    },
+    "GENERATE_SEED_INFO": {
+      "text": "Eine neue 24-Wort-Seed wird generiert. Du kannst sie nach der Erstellung sichern.",
+      "ref_en": "A new 24-word seed will be generated. You can back it up after creation."
+    },
+    "ADD_SEED_GENERATE_SECTION": {
+      "text": "Erzeuge",
+      "ref_en": "Generate"
+    },
+    "ADD_SEED_GENERATE_SEED": {
+      "text": "Neue Seed",
+      "ref_en": "New Seed"
+    },
+    "HELP_GENERATE_SEED": {
+      "text": "Dies erstellt eine neue zufällige Seed für dich.",
+      "ref_en": "This will create a new random seed for you."
+    },
+    "ADD_SEED_IMPORT_SECTION": {
+      "text": "Importieren bestehende Seed von",
+      "ref_en": "Import existing Seed from"
+    },
+    "PASSPHRASE_MENU_CLEAR": {
+      "text": "Löschen",
+      "ref_en": "Clear"
+    },
+    "PASSPHRASE_MENU_ENABLE_DISABLE": {
+      "text": "Aktiviert:",
+      "ref_en": "Enabled:"
+    },
+    "SEEDPHRASE_MENU_SHOW": {
+      "text": "Seedphrase anzeigen",
+      "ref_en": "Show Seed"
+    },
+    "SEEDPHRASE_MENU_BACKUP": {
+      "text": "Backup",
+      "ref_en": "Backup"
+    },
+    "SEEDPHRASE_MENU_STORE_TO": {
+      "text": "Speichern auf",
+      "ref_en": "Store to"
+    },
+    "SEEDPHRASE_MENU_CLEAR_FROM": {
+      "text": "Löschen von",
+      "ref_en": "Clear from"
+    },
+    "SEEDPHRASE_MENU_CLEAR_ALL": {
+      "text": "von allen angeschlossenen Speichern",
+      "ref_en": "all attached storage"
+    },
+    "SEEDPHRASE_MENU_ADVANCED": {
+      "text": "Erweiterte Funktionen",
+      "ref_en": "Advanced Features"
+    },
+    "SEEDPHRASE_MENU_BIP85": {
+      "text": "Neue via BIP-85 ableiten",
+      "ref_en": "Derive new via BIP-85"
+    },
+    "SEEDPHRASE_MENU_EXPLORE": {
+      "text": "Erkunden",
+      "ref_en": "Explore"
+    },
+    "SEEDPHRASE_MENU_RELATED_WALLETS": {
+      "text": "Zugehörige Wallets",
+      "ref_en": "Related Wallets"
+    },
+    "CONNECT_WALLETS_SPARROW": {
+      "text": "Sparrow",
+      "ref_en": "Sparrow"
+    },
+    "CONNECT_WALLETS_NUNCHUCK": {
+      "text": "Nunchuck",
+      "ref_en": "Nunchuck"
+    },
+    "CONNECT_WALLETS_BLUEWALLET": {
+      "text": "BlueWallet",
+      "ref_en": "BlueWallet"
+    },
+    "CONNECT_WALLETS_OTHER": {
+      "text": "Andere...",
+      "ref_en": "Other..."
+    },
+    "DEVICE_MENU_ANIMATIONS": {
+      "text": "Animationen",
+      "ref_en": "Animations"
+    },
+    "DEVICE_MENU_DARK_MODE": {
+      "text": "Dunkelmodus",
+      "ref_en": "Dark Mode"
+    },
+    "DEVICE_MENU_THEME": {
+      "text": "Theme wählen",
+      "ref_en": "Select Theme"
+    },
+    "DEVICE_MENU_DISPLAY": {
+      "text": "Display konfigurieren",
+      "ref_en": "Manage Display"
+    },
+    "DEVICE_MENU_SOUNDS": {
+      "text": "Töne konfigurieren",
+      "ref_en": "Manage Sounds"
+    },
+    "DEVICE_MENU_DANGERZONE": {
+      "text": "Gefahrenzone",
+      "ref_en": "Dangerzone"
+    },
+    "DEVICE_MENU_WIPE": {
+      "text": "Gerät zurücksetzen",
+      "ref_en": "Wipe Device"
+    },
+    "HELP_DEVICE_MENU_WIPE": {
+      "text": "WARNUNG: Dies löscht ALLE Daten auf dem Gerät permanent, einschließlich deiner Seedphrase, Wallet-Konfigurationen und Einstellungen.\nDiese Aktion kann nicht rückgängig gemacht werden.\nStelle sicher, dass du ein Backup deiner Seedphrase hast bevor du fortfährst!",
+      "ref_en": "WARNING: This will permanently erase ALL data on the device including your seed, wallet configurations, and settings.\nThis action cannot be undone.\nMake sure you have a backup of your seed before proceeding!"
+    },
+    "DEVICE_MENU_RESTART_TOUR": {
+      "text": "Tour neu starten",
+      "ref_en": "Restart Tour"
+    },
+    "FIRMWARE_MENU_CURRENT_VERSION": {
+      "text": "Aktuelle Version ",
+      "ref_en": "Current version "
+    },
+    "FIRMWARE_MENU_UPDATE_VIA": {
+      "text": ". Aktualisieren via",
+      "ref_en": ". Update via"
+    },
+    "BACKUPS_MENU_BACKUP_TO_SD": {
+      "text": "Backup auf SD-Karte",
+      "ref_en": "Backup to SD Card"
+    },
+    "BACKUPS_MENU_RESTORE_FROM_SD": {
+      "text": "Von SD-Karte wiederherstellen",
+      "ref_en": "Restore from SD Card"
+    },
+    "BACKUPS_MENU_REMOVE_FROM_SD": {
+      "text": "Von SD-Karte entfernen",
+      "ref_en": "Remove from SD Card"
+    },
+    "BACKUPS_MENU_NO_SD_DETECTED": {
+      "text": "Keine SD-Karte erkannt",
+      "ref_en": "No SD Card detected"
+    },
+    "SECURITY_MENU_LOCK_DEVICE": {
+      "text": "Gerät sperren",
+      "ref_en": "Lock Device"
+    },
+    "SECURITY_MENU_CHANGE_PIN": {
+      "text": "PIN ändern",
+      "ref_en": "Change PIN"
+    },
+    "SECURITY_MENU_SELF_TEST": {
+      "text": "Selbsttest ausführen",
+      "ref_en": "Run Self-Test"
+    },
+    "SECURITY_MENU_PIN_RETRIES": {
+      "text": "Erlaubte PIN-Versuche festlegen",
+      "ref_en": "Set allowed PIN retries"
+    },
+    "SECURITY_MENU_PIN_ACTION": {
+      "text": "Aktion bei überschrittenen PIN-Versuchen festlegen",
+      "ref_en": "Set exceeded PIN retries action"
+    },
+    "SECURITY_MENU_DURESS_PIN": {
+      "text": "Zwangs-PIN festlegen",
+      "ref_en": "Set duress PIN"
+    },
+    "SECURITY_MENU_DURESS_ACTION": {
+      "text": "Zwangs-PIN-Aktion festlegen",
+      "ref_en": "Set duress PIN action"
+    },
+    "STORAGE_MENU_INTERNAL_FLASH": {
+      "text": "Internen Speicher verwalten",
+      "ref_en": "Manage internal flash"
+    },
+    "STORAGE_MENU_SMARTCARD": {
+      "text": "SmartCard verwalten",
+      "ref_en": "Manage SmartCard"
+    },
+    "STORAGE_MENU_SD_CARD": {
+      "text": "SD-Karte verwalten",
+      "ref_en": "Manage SD Card"
+    },
+    "LOCKED_MENU_TITLE": {
+      "text": "Gerät gesperrt",
+      "ref_en": "Device Locked"
+    },
+    "LOCKED_MENU_FW_VERSION": {
+      "text": "Firmware-Version: ",
+      "ref_en": "Firmware Version: "
+    },
+    "LOCKED_MENU_ENTER_PIN": {
+      "text": "PIN eingeben zum Entsperren:",
+      "ref_en": "Enter PIN to unlock:"
+    },
+    "ACTION_SCREEN_PREFIX": {
+      "text": "Aktion: ",
+      "ref_en": "Action: "
+    },
+    "MODAL_CLOSE_BTN": {
+      "text": "Schließen",
+      "ref_en": "Close"
+    },
+    "MODAL_DELETE_WALLET_TEXT": {
+      "text": "Wallet \"%s\" löschen?\nDies kann nicht rückgängig gemacht werden.",
+      "ref_en": "Delete wallet \"%s\"?\nThis cannot be undone."
+    },
+    "MODAL_DELETE_SEED_TEXT": {
+      "text": "Seed \"%s\" löschen?\nDer Schlüssel wird aus dem Speicher entfernt.",
+      "ref_en": "Delete seed \"%s\"?\nThis will remove the key from memory."
+    },
+    "MODAL_BACKUP_WARNING_TEXT": {
+      "text": "Diese Seed-Phrase wurde noch nicht gesichert.\n\nOhne Backup könnten bei Geräteverlust Ihre Coins verloren gehen.\n\nHaben Sie Ihre Seed-Phrase bereits gesichert?",
+      "ref_en": "This seed has not been backed up yet.\n\nIf you lose this device without a backup, your funds may be lost.\n\nHave you already backed up your seed phrase?"
+    },
+    "MODAL_BACKUP_CONFIRMED_BTN": {
+      "text": "Gesichert!",
+      "ref_en": "Backed up!"
+    },
+    "COMMON_WALLET": {
+      "text": "Wallet",
+      "ref_en": "Wallet"
+    },
+    "COMMON_SINGLESIG": {
+      "text": "SingleSig",
+      "ref_en": "SingleSig"
+    },
+    "COMMON_MULTISIG": {
+      "text": "MultiSig",
+      "ref_en": "MultiSig"
+    },
+    "COMMON_MINISCRIPT": {
+      "text": "Miniscript",
+      "ref_en": "Miniscript"
+    },
+    "COMMON_KEYBOARD": {
+      "text": "Tastatur",
+      "ref_en": "Keyboard"
+    },
+    "COMMON_CREATE": {
+      "text": "Erstellen",
+      "ref_en": "Create"
+    },
+    "COMMON_NAME": {
+      "text": "Name",
+      "ref_en": "Name"
+    },
+    "COMMON_OK": {
+      "text": "OK",
+      "ref_en": "OK"
+    },
+    "COMMON_CANCEL": {
+      "text": "Abbrechen",
+      "ref_en": "Cancel"
+    },
+    "MENU_MANAGE_WALLET": {
+      "text": "Wallet verwalten",
+      "ref_en": "Manage Wallet"
+    },
+    "MENU_MANAGE_SEED": {
+      "text": "Seed verwalten",
+      "ref_en": "Manage Seed"
+    },
+    "MENU_SET_PASSPHRASE": {
+      "text": "Passphrase eingeben/setzen",
+      "ref_en": "Set Passphrase"
+    },
+    "MENU_CHANGE_CLEAR_PASSPHRASE": {
+      "text": "Passphrase ändern / löschen",
+      "ref_en": "Change / Clear Passphrase"
+    },
+    "MENU_CONNECT_SW_WALLET": {
+      "text": "Companion App verbinden",
+      "ref_en": "Connect Companion App"
+    },
+    "MENU_ADD_SEED": {
+      "text": "Seed hinzufügen",
+      "ref_en": "Add Seed"
+    },
+    "MENU_ADD_WALLET": {
+      "text": "Wallet hinzufügen",
+      "ref_en": "Add Wallet"
+    },
+    "MENU_MANAGE_BACKUPS": {
+      "text": "Backups verwalten",
+      "ref_en": "Manage Backups"
+    },
+    "MENU_MANAGE_FIRMWARE": {
+      "text": "Firmware verwalten",
+      "ref_en": "Manage Firmware"
+    },
+    "MENU_MANAGE_PREFERENCES": {
+      "text": "Benutzer Einstellungen",
+      "ref_en": "User Preferences"
+    },
+    "MENU_MANAGE_SECURITY": {
+      "text": "Sicherheitsfunktionen",
+      "ref_en": "Security Features"
+    },
+    "MENU_ENABLE_DISABLE_INTERFACES": {
+      "text": "Schnittstellen de-/aktivieren",
+      "ref_en": "En-/Disable Interfaces"
+    },
+    "MENU_MANAGE_STORAGE": {
+      "text": "Speicher verwalten",
+      "ref_en": "Manage Storage"
+    },
+    "MENU_GENERATE_SEEDPHRASE": {
+      "text": "Seedphrase generieren",
+      "ref_en": "Generate Seed"
+    },
+    "MENU_MANAGE_SETTINGS": {
+      "text": "Einstellungen",
+      "ref_en": "Manage Settings"
+    },
+    "MENU_SETTINGS_SECURITY": {
+      "text": "Sicherheitseinstellungen",
+      "ref_en": "Security Settings"
+    },
+    "MENU_LANGUAGE": {
+      "text": "Sprache auswählen",
+      "ref_en": "Select Language"
+    },
+    "MENU_LOAD_NEW_LANGUAGE": {
+      "text": "Neue Sprache laden",
+      "ref_en": "Load New Language"
+    },
+    "MENU_LOAD_NEW_THEME": {
+      "text": "Neues Theme laden",
+      "ref_en": "Load New Theme"
+    },
+    "HARDWARE_SMARTCARD": {
+      "text": "SmartCard",
+      "ref_en": "SmartCard"
+    },
+    "HARDWARE_SD_CARD": {
+      "text": "SD-Karte",
+      "ref_en": "SD Card"
+    },
+    "HARDWARE_INTERNAL_FLASH": {
+      "text": "interner Flash",
+      "ref_en": "internal Flash"
+    },
+    "HARDWARE_USB": {
+      "text": "USB",
+      "ref_en": "USB"
+    },
+    "HARDWARE_QR_CODE": {
+      "text": "QR-Code",
+      "ref_en": "QR Code"
+    },
+    "TOUR_INTRO": {
+      "text": "Willkommen bei Specter! Diese kurze Tour zeigt dir die wichtigsten Funktionen deiner Hardware-Wallet.",
+      "ref_en": "Welcome to Specter! This quick tour will show you the main features of your hardware wallet."
+    },
+    "TOUR_WALLET_BAR": {
+      "text": "Deine aktive Wallet-Info erscheint hier. Sie ist leer, bis du eine Wallet erstellst oder importierst.",
+      "ref_en": "Your active wallet info appears here. It's empty until you create or import a wallet."
+    },
+    "TOUR_HELP_ICON": {
+      "text": "Achte auf diese Hilfe-Symbole in der App. Tippe sie an für mehr Details zu jeder Funktion.",
+      "ref_en": "Look for these help icons throughout the app. Tap them for more details about each feature."
+    },
+    "TOUR_SKIP_BTN": {
+      "text": "Tour beenden",
+      "ref_en": "Skip Tour"
+    },
+    "SCHN_SCAN": {
+      "text": "Scannen",
+      "ref_en": "Scan"
+    },
+    "SCHN_RECEIVE": {
+      "text": "Empfangen",
+      "ref_en": "Receive"
+    },
+    "SCHN_SD_CARD": {
+      "text": "SD-Karte",
+      "ref_en": "SD Card"
+    },
+    "SCHN_SELECT_SEED": {
+      "text": "Seed auswählen...",
+      "ref_en": "Select seed..."
+    },
+    "SCHN_NO_SEED_LOADED": {
+      "text": "Kein Seed geladen",
+      "ref_en": "No seed loaded"
+    },
+    "SCHN_ADD_NEW_WALLET": {
+      "text": "Neue Wallet hinzufügen",
+      "ref_en": "Add New Wallet"
+    },
+    "SCHN_WALLETS": {
+      "text": "Wallets",
+      "ref_en": "Wallets"
+    },
+    "SCHN_LOAD_SEED_FOR_WALLETS": {
+      "text": "Seed laden, um Wallets anzuzeigen",
+      "ref_en": "Load a seed to see wallets"
+    },
+    "SCHN_WIPE_DEVICE_QUESTION": {
+      "text": "Gerät löschen?",
+      "ref_en": "Wipe Device?"
+    },
+    "SCHN_WIPE_WARNING": {
+      "text": "Dies löscht alle Seeds, Wallets und\\nEinstellungen von diesem Gerät.\\n\\nDiese Aktion kann nicht rückgängig gemacht werden!",
+      "ref_en": "This will erase all seeds, wallets,\\nand settings from this device.\\n\\nThis action cannot be undone!"
+    },
+    "SCHN_CONFIRM_WIPE": {
+      "text": "Ja, Gerät löschen",
+      "ref_en": "Yes, Wipe Device"
+    },
+    "SCHN_CANCEL": {
+      "text": "Abbrechen",
+      "ref_en": "Cancel"
+    },
+    "SCHN_ADD_WALLET": {
+      "text": "Wallet hinzufügen",
+      "ref_en": "Add Wallet"
+    },
+    "SCHN_WALLET_IMPORT_INFO": {
+      "text": "Wallet-Deskriptor importieren oder manuell erstellen:",
+      "ref_en": "Import a wallet descriptor or create manually:"
+    },
+    "SCHN_SCAN_DESCRIPTOR": {
+      "text": "Deskriptor scannen (QR)",
+      "ref_en": "Scan Descriptor (QR)"
+    },
+    "SCHN_LOAD_FROM_SD": {
+      "text": "Von SD-Karte laden",
+      "ref_en": "Load from SD Card"
+    },
+    "SCHN_CREATE_MANUALLY": {
+      "text": "Oder manuell erstellen:",
+      "ref_en": "Or create manually:"
+    },
+    "SCHN_NAME": {
+      "text": "Name",
+      "ref_en": "Name"
+    },
+    "SCHN_MULTISIG": {
+      "text": "Multi-Sig",
+      "ref_en": "Multi-Sig"
+    },
+    "SCHN_THRESHOLD": {
+      "text": "Schwellenwert",
+      "ref_en": "Threshold"
+    },
+    "SCHN_SIGNERS": {
+      "text": "Signierer",
+      "ref_en": "Signers"
+    },
+    "SCHN_CREATE_WALLET": {
+      "text": "Wallet erstellen",
+      "ref_en": "Create Wallet"
+    },
+    "SCHN_RECEIVE_ADDRESS": {
+      "text": "Empfangsadresse",
+      "ref_en": "Receive Address"
+    },
+    "SCHN_GENERATE_NEW_SEED": {
+      "text": "Neuen Seed erzeugen",
+      "ref_en": "Generate New Seed"
+    },
+    "SCHN_FINGERPRINT": {
+      "text": "Fingerprint",
+      "ref_en": "Fingerprint"
+    },
+    "SCHN_NEW_KEY_WARNING": {
+      "text": "Ein neuer Master-Key wird erzeugt.\\nSeed-Wörter sicher aufbewahren!",
+      "ref_en": "A new master key will be generated.\\nStore the seed words safely!"
+    },
+    "SCHN_GENERATE_KEY": {
+      "text": "Key erzeugen",
+      "ref_en": "Generate Key"
+    },
+    "SCHN_LANGUAGE": {
+      "text": "Sprache",
+      "ref_en": "Language"
+    },
+    "SCHN_INTERFACES": {
+      "text": "Schnittstellen",
+      "ref_en": "Interfaces"
+    },
+    "SCHN_FIRMWARE": {
+      "text": "Firmware",
+      "ref_en": "Firmware"
+    },
+    "SCHN_VERSION": {
+      "text": "Version",
+      "ref_en": "Version"
+    },
+    "SCHN_PLATFORM": {
+      "text": "Plattform",
+      "ref_en": "Platform"
+    },
+    "SCHN_BUILD": {
+      "text": "Build",
+      "ref_en": "Build"
+    },
+    "SCHN_UPDATE_VIA": {
+      "text": "Aktualisieren über",
+      "ref_en": "Update via"
+    },
+    "SCHN_UPDATE_FROM_SD": {
+      "text": "Von SD-Karte aktualisieren",
+      "ref_en": "Update from SD Card"
+    },
+    "SCHN_DEVICE_LOCKED": {
+      "text": "Gerät gesperrt",
+      "ref_en": "Device Locked"
+    },
+    "SCHN_WRONG_PIN": {
+      "text": "Falsche PIN",
+      "ref_en": "Wrong PIN"
+    },
+    "SCHN_ADD_PASSPHRASE": {
+      "text": "Passphrase hinzufügen",
+      "ref_en": "Add Passphrase"
+    },
+    "SCHN_BASE_SEED_PREFIX": {
+      "text": "Basis-Seed: ",
+      "ref_en": "Base seed: "
+    },
+    "SCHN_PASSPHRASE_EXPLAIN": {
+      "text": "Eine Passphrase erzeugt eine vollständig\\nandere Wallet. Der ursprüngliche Seed\\nohne Passphrase bleibt unverändert.",
+      "ref_en": "A passphrase creates a completely\\ndifferent wallet. The original seed\\nwithout passphrase stays untouched."
+    },
+    "SCHN_PASSPHRASE": {
+      "text": "Passphrase",
+      "ref_en": "Passphrase"
+    },
+    "SCHN_PASSPHRASE_HINT": {
+      "text": "Feld antippen und Passphrase eingeben.\\nMit OK auf der Tastatur bestätigen.",
+      "ref_en": "Tap the field to type your passphrase.\\nPress OK on keyboard to confirm."
+    },
+    "SCHN_ENTER_SEED_WORDS": {
+      "text": "Seed-Wörter eingeben",
+      "ref_en": "Enter Seed Words"
+    },
+    "SCHN_ADD": {
+      "text": "Hinzufügen",
+      "ref_en": "Add"
+    },
+    "SCHN_IMPORT_SEED": {
+      "text": "Seed importieren",
+      "ref_en": "Import Seed"
+    },
+    "SCHN_EXPORT_QR": {
+      "text": "Über QR-Code exportieren",
+      "ref_en": "Export via QR Code"
+    },
+    "SCHN_EXPORT_SD": {
+      "text": "Auf SD-Karte exportieren",
+      "ref_en": "Export to SD Card"
+    },
+    "SCHN_EXPORT_XPUB": {
+      "text": "xPub exportieren",
+      "ref_en": "Export xPub"
+    },
+    "SCHN_EXPORT_MULTISIG": {
+      "text": "Multisig-Konfiguration exportieren",
+      "ref_en": "Export Multisig Config"
+    },
+    "SCHN_CONNECT_COMPANION": {
+      "text": "Companion-App verbinden",
+      "ref_en": "Connect Companion App"
+    },
+    "SCHN_RENAME_WALLET": {
+      "text": "Wallet umbenennen",
+      "ref_en": "Rename Wallet"
+    },
+    "SCHN_RENAME_HINT": {
+      "text": "Namensfeld antippen, bearbeiten und mit OK bestätigen.",
+      "ref_en": "Tap the name field to edit, then press OK."
+    },
+    "SCHN_SCAN_QR_CODE": {
+      "text": "QR-Code scannen",
+      "ref_en": "Scan QR Code"
+    },
+    "SCHN_POINT_CAMERA": {
+      "text": "Kamera auf QR-Code richten",
+      "ref_en": "Point camera at QR code"
+    },
+    "SCHN_DETECTS_TYPES": {
+      "text": "Erkennt: Transaktion | Deskriptor | Adresse",
+      "ref_en": "Detects: Transaction | Descriptor | Address"
+    },
+    "SCHN_NO_SD": {
+      "text": "Keine SD-Karte erkannt",
+      "ref_en": "No SD card detected"
+    },
+    "SCHN_DELETE": {
+      "text": "Löschen",
+      "ref_en": "Delete"
+    },
+    "SCHN_SECURITY_SETTINGS": {
+      "text": "Sicherheitseinstellungen",
+      "ref_en": "Security Settings"
+    },
+    "SCHN_BACKUP_RESTORE": {
+      "text": "Sichern / Wiederherstellen",
+      "ref_en": "Backup / Restore"
+    },
+    "SCHN_FIRMWARE_INFO": {
+      "text": "Firmware-Info",
+      "ref_en": "Firmware Info"
+    },
+    "SCHN_DANGER_ZONE": {
+      "text": "Gefahrenbereich",
+      "ref_en": "Danger Zone"
+    },
+    "SCHN_WIPE_DEVICE": {
+      "text": "Gerät löschen",
+      "ref_en": "Wipe Device"
+    },
+    "SCHN_NO_SEED_SELECTED": {
+      "text": "Kein Seed ausgewählt",
+      "ref_en": "No seed selected"
+    },
+    "SCHN_PASSPHRASE_ACTIVE": {
+      "text": "+ Passphrase",
+      "ref_en": "+ Passphrase"
+    },
+    "SCHN_GO_DASHBOARD": {
+      "text": "Zum Dashboard",
+      "ref_en": "Go to Dashboard"
+    },
+    "SCHN_SET_PASSPHRASE": {
+      "text": "Passphrase setzen",
+      "ref_en": "Set Passphrase"
+    },
+    "SCHN_SHOW_SEED_WORDS": {
+      "text": "Seed-Wörter anzeigen",
+      "ref_en": "Show Seed Words"
+    },
+    "SCHN_BIP85": {
+      "text": "BIP85-Ableitung",
+      "ref_en": "BIP85 Derivation"
+    },
+    "SCHN_BACKUP_SEED": {
+      "text": "Seed sichern",
+      "ref_en": "Backup Seed"
+    },
+    "SCHN_STORE_SEED": {
+      "text": "Seed speichern",
+      "ref_en": "Store Seed"
+    },
+    "SCHN_DELETE_SEED": {
+      "text": "Seed löschen",
+      "ref_en": "Delete Seed"
+    },
+    "SCHN_SEED_MANAGEMENT": {
+      "text": "Seed-Verwaltung",
+      "ref_en": "Seed Management"
+    },
+    "SCHN_IMPORT_QR": {
+      "text": "Von QR importieren",
+      "ref_en": "Import from QR"
+    },
+    "SCHN_IMPORT_SD": {
+      "text": "Von SD-Karte importieren",
+      "ref_en": "Import from SD Card"
+    },
+    "SCHN_ENTER_MANUALLY": {
+      "text": "Manuell eingeben",
+      "ref_en": "Enter Manually"
+    },
+    "SCHN_LOADED_SEEDS": {
+      "text": "Geladene Seeds",
+      "ref_en": "Loaded Seeds"
+    },
+    "SCHN_SEED_WORDS": {
+      "text": "Seed-Wörter",
+      "ref_en": "Seed Words"
+    },
+    "SCHN_SEED_WARNING": {
+      "text": "Seed-Wörter niemals weitergeben!\\nWer diese Wörter kennt, kontrolliert\\ndeine Bitcoin.",
+      "ref_en": "Never share your seed words!\\nAnyone with these words controls\\nyour Bitcoin."
+    },
+    "SCHN_REVEAL_SEED": {
+      "text": "Seed-Wörter anzeigen",
+      "ref_en": "Reveal Seed Words"
+    },
+    "SCHN_HIDE_SEED": {
+      "text": "Seed-Wörter verbergen",
+      "ref_en": "Hide Seed Words"
+    },
+    "SCHN_SETTINGS": {
+      "text": "Einstellungen",
+      "ref_en": "Settings"
+    },
+    "SCHN_DEVICE": {
+      "text": "Gerät",
+      "ref_en": "Device"
+    },
+    "SCHN_POWER": {
+      "text": "Stromversorgung",
+      "ref_en": "Power"
+    },
+    "SCHN_LOCK_DEVICE": {
+      "text": "Gerät sperren",
+      "ref_en": "Lock Device"
+    },
+    "SCHN_MANAGE_INTERFACES": {
+      "text": "Schnittstellen verwalten",
+      "ref_en": "Manage Interfaces"
+    },
+    "SCHN_THEME": {
+      "text": "Theme",
+      "ref_en": "Theme"
+    },
+    "SCHN_SECURITY": {
+      "text": "Sicherheit",
+      "ref_en": "Security"
+    },
+    "SCHN_SHOW_ADVANCED": {
+      "text": "Erweiterte Details anzeigen",
+      "ref_en": "Show Advanced Details"
+    },
+    "SCHN_SHOW_RECEIVE": {
+      "text": "Empfangsadressen anzeigen",
+      "ref_en": "Show Receive Addresses"
+    },
+    "SCHN_SHOW_CHANGE": {
+      "text": "Wechselgeldadressen anzeigen",
+      "ref_en": "Show Change Addresses"
+    },
+    "SCHN_SHOW_COSIGNERS": {
+      "text": "Co-Signierer anzeigen",
+      "ref_en": "Show Co-Signers"
+    },
+    "SCHN_EXPORT_WALLET": {
+      "text": "Wallet exportieren",
+      "ref_en": "Export Wallet"
+    },
+    "SCHN_SIGN_MESSAGE": {
+      "text": "Nachricht signieren",
+      "ref_en": "Sign Message"
+    },
+    "SCHN_SIGN_TRANSACTION": {
+      "text": "Transaktion signieren",
+      "ref_en": "Sign Transaction"
+    },
+    "SCHN_SENDING_TO": {
+      "text": "Senden an",
+      "ref_en": "Sending to"
+    },
+    "SCHN_AMOUNT": {
+      "text": "Betrag",
+      "ref_en": "Amount"
+    },
+    "SCHN_FEE": {
+      "text": "Gebühr",
+      "ref_en": "Fee"
+    },
+    "SCHN_WALLET": {
+      "text": "Wallet",
+      "ref_en": "Wallet"
+    },
+    "SCHN_CONFIRM_SIGN": {
+      "text": "Bestätigen & signieren",
+      "ref_en": "Confirm & Sign"
+    },
+    "SCHN_REJECT": {
+      "text": "Ablehnen",
+      "ref_en": "Reject"
+    },
+    "SCHN_WALLETS_MAIN_SEED": {
+      "text": "Wallets des Haupt-Seeds",
+      "ref_en": "Wallets from main seed"
+    },
+    "SCHN_NO_WALLETS": {
+      "text": "Keine Wallets registriert",
+      "ref_en": "No wallets registered"
+    },
+    "SCHN_XPUB_EXPORT": {
+      "text": "xPub-Export",
+      "ref_en": "xPub Export"
+    },
+    "SCHN_NO_WALLET_SELECTED": {
+      "text": "Keine Wallet ausgewählt",
+      "ref_en": "No wallet selected"
+    },
+    "SCHN_WALLET_TYPE": {
+      "text": "WALLET-TYP",
+      "ref_en": "WALLET TYPE"
+    },
+    "SCHN_ADDRESS_TYPE": {
+      "text": "ADRESSTYP",
+      "ref_en": "ADDRESS TYPE"
+    },
+    "SCHN_ACCOUNT": {
+      "text": "KONTO",
+      "ref_en": "ACCOUNT"
+    },
+    "SCHN_SHARED_WITH": {
+      "text": "GETEILT MIT",
+      "ref_en": "SHARED WITH"
+    },
+    "SCHN_RECEIVE_ADDRESSES": {
+      "text": "Empfangsadressen",
+      "ref_en": "Receive Addresses"
+    },
+    "SCHN_CHANGE_ADDRESSES": {
+      "text": "Wechselgeldadressen",
+      "ref_en": "Change Addresses"
+    },
+    "SCHN_ACCOUNT_SHORT": {
+      "text": "Konto ",
+      "ref_en": "Account "
+    },
+    "SCHN_WALLET_NAME_PREFIX": {
+      "text": "Wallet ",
+      "ref_en": "Wallet "
+    },
+    "SCHN_SHARE_PREFIX": {
+      "text": "Teilen: ",
+      "ref_en": "Share: "
+    },
+    "SCHN_EXPORT_VIA_PREFIX": {
+      "text": "Export über ",
+      "ref_en": "Export via "
+    },
+    "SCHN_WORD_PREFIX": {
+      "text": "Wort ",
+      "ref_en": "Word "
+    },
+    "SCHN_OF_INFIX": {
+      "text": " von ",
+      "ref_en": " of "
+    },
+    "SCHN_EXPORT_PREFIX": {
+      "text": "Export: ",
+      "ref_en": "Export: "
+    },
+    "SCHN_KEY_NAME_PREFIX": {
+      "text": "Key ",
+      "ref_en": "Key "
+    },
+    "SCHN_DELETE_PREFIX": {
+      "text": "Löschen: ",
+      "ref_en": "Delete "
+    },
+    "SCHN_FINGERPRINT_PREFIX": {
+      "text": "Fingerprint: ",
+      "ref_en": "Fingerprint: "
+    },
+    "SCHN_LOAD_LANGUAGE_SD": {
+      "text": "Sprache von SD-Karte laden",
+      "ref_en": "Load language from SD Card"
+    },
+    "SCHN_LOAD_THEME_SD": {
+      "text": "Theme von SD-Karte laden",
+      "ref_en": "Load theme from SD Card"
+    },
+    "SCHN_ACCOUNT_PREFIX": {
+      "text": "Konto: ",
+      "ref_en": "Account: "
+    },
+    "SCHN_SEED_PREFIX": {
+      "text": "Seed: ",
+      "ref_en": "Seed: "
+    },
+    "SCHN_CHANGE": {
+      "text": "Wechselgeld",
+      "ref_en": "Change"
+    },
+    "SCHN_SHARED": {
+      "text": "Geteilt",
+      "ref_en": "Shared"
+    },
+    "SCHN_NO_COMPATIBLE_JSON": {
+      "text": "Keine kompatible JSON-Datei auf der SD-Karte gefunden",
+      "ref_en": "No compatible JSON file found on the SD card"
+    },
+    "SCHN_INVALID_JSON": {
+      "text": "Die JSON-Datei ist ungültig oder inkompatibel",
+      "ref_en": "The JSON file is invalid or incompatible"
+    },
+    "SCHN_NATIVE_SEGWIT": {
+      "text": "Native Segwit",
+      "ref_en": "Native Segwit"
+    },
+    "SCHN_NESTED_SEGWIT": {
+      "text": "Nested Segwit",
+      "ref_en": "Nested Segwit"
+    },
+    "SCHN_LEGACY": {
+      "text": "Legacy",
+      "ref_en": "Legacy"
+    },
+    "SCHN_TAPROOT": {
+      "text": "Taproot",
+      "ref_en": "Taproot"
+    },
+    "SCHN_OTHER": {
+      "text": "Andere",
+      "ref_en": "Other"
+    },
+    "SCHN_WALLET_DETAILS": {
+      "text": "Wallet-Details",
+      "ref_en": "Wallet Details"
+    },
+    "SCHN_DELETE_WALLET": {
+      "text": "Wallet löschen",
+      "ref_en": "Delete Wallet"
+    },
+    "SCHN_PSBT": {
+      "text": "PSBT",
+      "ref_en": "PSBT"
+    },
+    "SCHN_DESCRIPTOR": {
+      "text": "Deskriptor",
+      "ref_en": "Descriptor"
+    },
+    "SCHN_ADDRESS": {
+      "text": "Adresse",
+      "ref_en": "Address"
+    },
+    "SCHN_FILE": {
+      "text": "Datei",
+      "ref_en": "File"
+    },
+    "SCHN_IMPORTED_KEY": {
+      "text": "Importierter Key",
+      "ref_en": "Imported Key"
+    },
+    "HELP_SHOW_SEED": {
+      "text": "Zeigt die Wiederherstellungswörter des ausgewählten Seeds. Halte sie geheim und offline.",
+      "ref_en": "Shows the recovery words for the selected seed. Keep them private and offline."
+    }
+  }
+}
