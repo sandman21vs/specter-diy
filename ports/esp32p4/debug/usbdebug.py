@@ -1,9 +1,9 @@
 """Debug server on the UART connector: see and control the screen by cable.
 
 INSECURE by design, only frozen into builds with CONFIG_SPECTER_USB_DEBUG.
-The other end is tools/p4debug.py. lib/display.py passes display.update()
-through wrap(), so requests are handled between two frames, on every screen of
-every interface, and nothing in the app has to know about it.
+The other end is tools/p4debug.py. display.update() calls poll() from C, so
+requests are handled between two frames, on every screen of every interface,
+and nothing in the app has to know about it.
 
 A request is one line of JSON after STX, answered by one frame:
     STX "P4D" kind(1) length(4, LE) crc32(4, LE) payload
@@ -18,6 +18,7 @@ import time
 
 import _usbdebug
 import lvgl as lv
+import udisplay
 
 STX = b"\x02"
 DEFAULT_BAUD = 115200
@@ -269,29 +270,21 @@ def _warn():
     _label.align(lv.ALIGN.BOTTOM_MID, 0, 0)
 
 
-def wrap(draw):
-    import udisplay
-
-    def update(dt=30):
-        global _drawn
-        start = time.ticks_us()
-        begin = time.ticks_ms()
-        draw(dt)
-        if _recording:
-            spent = time.ticks_diff(time.ticks_us(), start)
-            drawn = udisplay.stats(False)[2]
-            if drawn != _drawn:
-                _drawn = drawn
-                if len(_frames) < MAX_FRAMES:
-                    _frames.append([begin, spent])
-        try:
-            if _label is None and lv.display_get_default() is not None:
-                _warn()
-            _play_touches()
-            _read()
-            if _baud != DEFAULT_BAUD and time.ticks_diff(time.ticks_ms(), _last) > IDLE_MS:
-                _set_baud(DEFAULT_BAUD)
-        except Exception as e:
-            sys.print_exception(e)
-
-    return update
+def poll(spent):
+    """After every display.update(), which took this many us"""
+    global _drawn
+    if _recording:
+        drawn = udisplay.stats(False)[2]
+        if drawn != _drawn:
+            _drawn = drawn
+            if len(_frames) < MAX_FRAMES:
+                _frames.append([time.ticks_ms() - spent // 1000, spent])
+    try:
+        if _label is None and lv.display_get_default() is not None:
+            _warn()
+        _play_touches()
+        _read()
+        if _baud != DEFAULT_BAUD and time.ticks_diff(time.ticks_ms(), _last) > IDLE_MS:
+            _set_baud(DEFAULT_BAUD)
+    except Exception as e:
+        sys.print_exception(e)

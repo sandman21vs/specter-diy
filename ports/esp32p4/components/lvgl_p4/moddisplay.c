@@ -17,6 +17,10 @@
 #include "py/builtin.h"
 #include "py/obj.h"
 #include "py/runtime.h"
+#include "sdkconfig.h"
+#if CONFIG_SPECTER_USB_DEBUG
+#include "usb_debug.h"
+#endif
 
 /* O binding vem ANTES do codigo deste arquivo de proposito. O makeqstrdefs.py
  * divide a saida do pre-processador por arquivo de origem e, ao voltar para
@@ -72,6 +76,9 @@ static mp_obj_t display_update(mp_obj_t dt_obj) {
     lv_task_handler();
     update_us += (uint64_t)(esp_timer_get_time() - started);
     update_calls++;
+#if CONFIG_SPECTER_USB_DEBUG
+    usb_debug_poll((uint32_t)(esp_timer_get_time() - started));
+#endif
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(display_update_obj, display_update);

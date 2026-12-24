@@ -11,14 +11,6 @@ mantido -- lv_task_handler() aloca memoria e nao pode rodar num contexto de IRQ.
 
 from udisplay import backlight, image_changed, image_rgb565, off, on, set_rotation, stats, update
 
-try:
-    # only frozen into builds with CONFIG_SPECTER_USB_DEBUG
-    import usbdebug
-
-    update = usbdebug.wrap(update)
-except ImportError:
-    pass
-
 _timer = None
 
 UPDATE_HZ = 30

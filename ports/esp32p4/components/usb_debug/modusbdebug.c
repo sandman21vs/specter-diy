@@ -45,6 +45,25 @@ bool usb_debug_touch(int32_t *x, int32_t *y, bool *pressed) {
     return true;
 }
 
+void usb_debug_poll(uint32_t update_us) {
+    static bool busy;
+    if (busy) {
+        /* the server itself drew a frame */
+        return;
+    }
+    busy = true;
+    nlr_buf_t nlr;
+    if (nlr_push(&nlr) == 0) {
+        mp_obj_t server = mp_import_name(MP_QSTR_usbdebug, mp_const_none, MP_OBJ_NEW_SMALL_INT(0));
+        mp_call_function_1(mp_load_attr(server, MP_QSTR_poll), mp_obj_new_int_from_uint(update_us));
+        nlr_pop();
+        busy = false;
+    } else {
+        busy = false;
+        nlr_jump(nlr.ret_val);
+    }
+}
+
 /* touch(x, y, pressed) */
 static mp_obj_t usbdebug_touch(mp_obj_t x, mp_obj_t y, mp_obj_t pressed) {
     touch_x = mp_obj_get_int(x);
