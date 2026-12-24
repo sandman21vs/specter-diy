@@ -7,4 +7,5 @@ classic interface that lives in gui/ and specter.py.
 
 VARIANTS = (
     ("v1", "V1 (classic)", None),
+    ("marco", "Marco (k9ert)", "ui_marco"),
 )
