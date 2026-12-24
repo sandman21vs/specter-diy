@@ -97,15 +97,6 @@ class MarcoHome(SpecterGui):
             wallet=self.ui_state.active_wallet if target_wallet == "unset" else target_wallet,
         )
 
-    def go(self, target):
-        """Navigation that was not started by a tap: no animation"""
-        animations = self.ui_state.are_animations_enabled
-        self.ui_state.are_animations_enabled = False
-        try:
-            self.navigate_to(target)
-        finally:
-            self.ui_state.are_animations_enabled = animations
-
 
 Home.install(MarcoHome)
 
