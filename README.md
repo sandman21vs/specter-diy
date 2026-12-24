@@ -43,6 +43,7 @@ Every item below was tested on the board.
 | Hardware random number generator | working |
 | ESP32-C6 radio | held in reset (airgapped by design) |
 | Secure boot / flash encryption / secure wipe | **not implemented** |
+| MicroPython console on the UART port | **still open**, [has to be disabled](./ports/esp32p4/README.md#antes-de-usar-com-fundos-reais) before any use with real funds |
 
 ## What you need
 

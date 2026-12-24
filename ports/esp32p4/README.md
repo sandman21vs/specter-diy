@@ -12,6 +12,19 @@ Trabalho em andamento. Nada aqui é firmware utilizável ainda.
 Enquanto durar o desenvolvimento: **Secure Boot desativado, flash encryption
 desativada, nenhum eFuse queimado.** Toda gravação é reversível.
 
+### Antes de usar com fundos reais
+
+Lista do que ainda precisa ser feito:
+
+- [ ] **Desativar o console do MicroPython na porta UART.** Hoje ele existe em
+      todas as versões, inclusive nas publicadas. Quem conectar um cabo com a
+      placa destravada pode interromper o app, executar Python e chegar às
+      chaves na memória. Fica ligado por enquanto porque ajuda a diagnosticar
+      problemas. Quando for desativado, deve continuar disponível só em builds
+      de desenvolvimento.
+- [ ] Ativar Secure Boot e flash encryption. Sem eles, quem tem a placa na mão
+      pode ler a flash ou gravar outro firmware, com ou sem o console.
+
 ## Restrições que moldam o port
 
 **MicroPython.** O board `ESP32_GENERIC_P4` existe apenas no `master` do
