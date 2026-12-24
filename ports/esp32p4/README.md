@@ -212,6 +212,15 @@ ports/esp32p4/tools/publish-flasher.sh <tag>                   # v3.x da mesma r
 ports/esp32p4/tools/publish-flasher.sh <tag> --rev3 <tag-v3>   # v3.x de outra release
 ```
 
+A página também oferece o **teste de interfaces**: um firmware com a interface
+clássica e os rascunhos do Marco (k9ert) e do Schnuartz, para quem quiser
+experimentar e mandar sugestões pelo formulário de issues. Ele vem da release
+`test-interfaces-*` mais recente (`--test <tag>` escolhe outra, `--no-test`
+desliga a opção). O prefixo é outro de propósito: assim ela nunca é confundida
+com a versão atual.
+
+O guia de uso (`docs-site/`, MkDocs Material) sai no mesmo comando, em `/docs/`.
+
 Os zips saem em `ports/esp32p4/deps/`. Sem zip v3.x publicado, a página
 avisa e manda usar o "Custom ZIP bundle".
 

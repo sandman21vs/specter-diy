@@ -88,6 +88,50 @@
 
     .board { font-size: 0.9rem; margin-bottom: 0.75rem; }
 
+    .guide {
+      border: 1px solid var(--accent); border-radius: 8px; padding: 1.1rem 1.25rem;
+      margin-bottom: 1rem; background: rgba(247,147,26,0.08);
+    }
+    .guide-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; }
+    .guide-text { flex: 1 1 16rem; font-size: 0.88rem; line-height: 1.5; color: var(--muted); }
+    .guide-text strong { display: block; color: var(--text); font-size: 1.05rem; }
+    .btn-guide {
+      padding: 0.65rem 1.2rem; border-radius: 6px; background: var(--accent);
+      color: #111; font-weight: 700; text-decoration: none; white-space: nowrap;
+    }
+    .btn-guide:hover { filter: brightness(1.1); }
+    .guide-links { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.9rem; }
+    .guide-links a {
+      padding: 0.4rem 0.8rem; border: 1px solid var(--border); border-radius: 999px;
+      color: var(--text); font-size: 0.82rem; text-decoration: none;
+    }
+    .guide-links a:hover { border-color: var(--accent); color: var(--accent); }
+    .guide-done { display: none; margin-top: 1rem; }
+    .guide a:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+    .editions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 1.25rem; }
+    @media (max-width: 560px) { .editions { grid-template-columns: 1fr; } }
+    .edition {
+      text-align: left; padding: 0.85rem 1rem; border: 1px solid var(--border);
+      background: transparent; color: var(--muted); border-radius: 6px;
+      cursor: pointer; font: inherit; font-size: 0.85rem; line-height: 1.45;
+    }
+    .edition strong { display: block; color: var(--text); font-size: 0.95rem; margin-bottom: 0.25rem; }
+    .edition.active { border-color: var(--accent); background: rgba(247,147,26,0.08); }
+    .edition.active strong { color: var(--accent); }
+    .edition:disabled { opacity: 0.45; cursor: not-allowed; }
+    .test-note {
+      border: 1px solid var(--warn); border-radius: 6px; padding: 0.85rem 1rem;
+      margin-bottom: 1rem; font-size: 0.85rem; line-height: 1.5;
+    }
+    .test-note p { margin-bottom: 0.5rem; }
+    .test-note a { color: var(--accent); }
+    .btn-feedback {
+      display: inline-block; margin-top: 0.25rem; padding: 0.45rem 0.9rem;
+      border: 1px solid var(--accent); border-radius: 6px;
+      font-weight: 600; text-decoration: none;
+    }
+
     .rev-select { margin-bottom: 1rem; }
     .rev-label { font-size: 0.8rem; color: var(--muted); margin-bottom: 0.4rem; }
     .tabs.rev { margin-bottom: 0.5rem; }
@@ -165,6 +209,26 @@
     <p>Experimental builds of an unofficial port, flashed from the browser</p>
   </header>
 
+  <!-- New tabs, so that a flash in progress is not interrupted -->
+  <nav class="guide" aria-label="User guide">
+    <div class="guide-top">
+      <div class="guide-text">
+        <strong>New here? Start with the user guide</strong>
+        Step by step, with pictures of every screen.
+      </div>
+      <a class="btn-guide" href="./docs/" target="_blank" rel="noopener">📖 Open the user guide</a>
+    </div>
+    <div class="guide-links">
+      <a href="./docs/parts/" target="_blank" rel="noopener">What you need</a>
+      <a href="./docs/first-start/" target="_blank" rel="noopener">First start and PIN</a>
+      <a href="./docs/use/keys/" target="_blank" rel="noopener">Create a key</a>
+      <a href="./docs/use/connect/" target="_blank" rel="noopener">Connect a wallet app</a>
+      <a href="./docs/use/sign/" target="_blank" rel="noopener">Sign a transaction</a>
+      <a href="./docs/interfaces/" target="_blank" rel="noopener">Compare the interfaces</a>
+      <a href="./docs/troubleshooting/" target="_blank" rel="noopener">Troubleshooting</a>
+    </div>
+  </nav>
+
   <div class="banner banner-error" id="compatBanner">
     ⚠ Your browser does not support the Web Serial API.
     Please use <strong>Google Chrome</strong>, <strong>Microsoft Edge</strong> or <strong>Brave</strong> on a desktop computer.
@@ -197,7 +261,7 @@
     <div class="card-title">How to flash</div>
     <ol class="steps">
       <li>Plug the board into its <strong>UART</strong> USB-C port with a data cable.</li>
-      <li>Pick the firmware below. The chip revision is detected when you connect; you can also pick it by hand.</li>
+      <li>Pick the version below. The chip revision is detected when you connect; you can also pick it by hand.</li>
       <li>Click <strong>Connect</strong>, choose the board's serial port, then <strong>Flash</strong>.</li>
       <li>The board reboots and shows the Specter screen. If Connect fails, hold <strong>BOOT</strong>, tap <strong>RST</strong>, release <strong>BOOT</strong> and try again.</li>
     </ol>
@@ -207,12 +271,35 @@
     <div class="card-title">Firmware</div>
 
     <div class="tabs">
-      <button class="tab active" id="tabRelease" onclick="setMode('release')">📦 Latest release</button>
+      <button class="tab active" id="tabRelease" onclick="setMode('release')">📦 Published firmware</button>
       <button class="tab"        id="tabCustom"  onclick="setMode('custom')">📁 Custom ZIP bundle</button>
     </div>
 
     <div id="releasePanel">
       <div class="board">Waveshare ESP32-P4-WIFI6-Touch-LCD-4.3-C (480×800)</div>
+      <div class="editions">
+        <button class="edition active" id="edCurrent" onclick="setEdition('current')">
+          <strong>Current version</strong>
+          The latest release, with the classic Specter interface.
+        </button>
+        <button class="edition" id="edTest" onclick="setEdition('test')" disabled>
+          <strong>Interface test</strong>
+          <span id="edTestText">Checking whether a test build is published…</span>
+        </button>
+      </div>
+      <div class="test-note" id="testNote" style="display:none">
+        <p>
+          Three interfaces in one firmware: the classic one and two drafts, by
+          <a href="https://github.com/k9ert/specter-playground" target="_blank" rel="noopener">Marco (k9ert)</a> and
+          <a href="https://github.com/Schnuartz/specter-playground" target="_blank" rel="noopener">Schnuartz</a>.
+          The board starts with the classic one. To switch: <strong>Device settings → Interface</strong>.
+          In the drafts it is under <strong>User Preferences → Interface</strong>. The board
+          restarts, so a key that was not saved has to be entered again.
+        </p>
+        <p><strong>Testnet only.</strong> Tried it? Tell me what works and what should be better:</p>
+        <a class="btn-feedback" id="feedbackLink" target="_blank" rel="noopener"
+           href="https://github.com/sandman21vs/specter-diy/issues/new?template=interface-feedback.yml">✍ Send feedback</a>
+      </div>
       <div class="rev-select">
         <div class="rev-label">ESP32-P4 chip revision</div>
         <div class="tabs rev">
@@ -256,6 +343,15 @@
       <div class="progress-bg"><div class="progress-fill" id="progressFill"></div></div>
       <div class="progress-lbl" id="progressLbl">0%</div>
     </div>
+    <div class="guide guide-done" id="guideDone" role="status">
+      <div class="guide-top">
+        <div class="guide-text">
+          <strong>Installed! What now?</strong>
+          Choose a PIN on the board, then create a test key.
+        </div>
+        <a class="btn-guide" href="./docs/first-start/" target="_blank" rel="noopener">📖 Next steps</a>
+      </div>
+    </div>
     <div class="console" id="console"></div>
   </div>
 
@@ -278,14 +374,21 @@
 // "Serial data stream stopped" (issue #21, odudex/Kern c0e4b03).
 import { ESPLoader, Transport } from './vendor/esptool-js-0.7.0.js';
 
-// The published firmware lives next to this page, copied there from a GitHub
-// release by tools/publish-flasher.sh. ESP-IDF builds an image for either
+// The published firmware lives next to this page, copied there from the GitHub
+// releases by tools/publish-flasher.sh, one folder per edition. The interface
+// test is optional: without its folder that choice stays disabled.
+const EDITIONS = {
+  current: { base: './firmware',      name: 'current version' },
+  test:    { base: './firmware/test', name: 'interface test' },
+};
+
+// ESP-IDF builds an image for either
 // v0.x/v1.x or v3.x silicon, never both, so there is one folder per family.
 // Checking the revision does not depend on what the board runs: it is read
 // from eFuses through the ROM bootloader, factory firmware or not.
 const PROFILES = {
-  pre: { dir: './firmware/wave_43',    label: 'v0.x / v1.x', fits: r => r < 300 },
-  v3:  { dir: './firmware/wave_43_v3', label: 'v3.x',        fits: r => r >= 300 && r < 400 },
+  pre: { dir: 'wave_43',    label: 'v0.x / v1.x', fits: r => r < 300 },
+  v3:  { dir: 'wave_43_v3', label: 'v3.x',        fits: r => r >= 300 && r < 400 },
 };
 function profileFor(rev) {
   return Object.keys(PROFILES).find(k => PROFILES[k].fits(rev)) || null;
@@ -401,18 +504,23 @@ function checkChipRev(name, data) {
 }
 
 // ── Published release ────────────────────────────────────────────────────────
-// releases[key] = { meta, files } or null when that family is not published.
-const releases = { pre: null, v3: null };
+// releases[edition][key] = { meta, files }, or null when it is not published.
+const releases = { current: { pre: null, v3: null }, test: { pre: null, v3: null } };
+let edition    = 'current'; // 'current' | 'test'
 let revChoice  = 'auto'; // 'auto' | 'pre' | 'v3'
 
-// The profile used for "Latest release": the manual pick, or the detected one.
+function firmwareDir(ed, key) {
+  return `${EDITIONS[ed].base}/${PROFILES[key].dir}`;
+}
+
+// The profile used for the published firmware: the manual pick, or the detected one.
 function activeProfile() {
   if (revChoice !== 'auto') return revChoice;
   return chipRev === null ? null : profileFor(chipRev);
 }
 
-async function loadProfile(key) {
-  const dir = PROFILES[key].dir;
+async function loadProfile(ed, key) {
+  const dir = firmwareDir(ed, key);
   try {
     const r = await fetch(`${dir}/flasher_args.json`, { cache: 'no-cache' });
     if (!r.ok) return null;
@@ -433,6 +541,9 @@ function setStatus(text, cls = '') {
 }
 
 function renderRelease() {
+  document.getElementById('edCurrent').classList.toggle('active', edition === 'current');
+  document.getElementById('edTest').classList.toggle('active', edition === 'test');
+  document.getElementById('testNote').style.display = edition === 'test' ? '' : 'none';
   for (const [id, key] of [['revAuto', 'auto'], ['revPre', 'pre'], ['revV3', 'v3']]) {
     document.getElementById(id).classList.toggle('active', revChoice === key);
   }
@@ -464,13 +575,13 @@ function renderRelease() {
   }
 
   if (!key) return;
-  const rel = releases[key];
+  const rel = releases[edition][key];
   if (!rel) {
-    info.textContent = `No ${PROFILES[key].label} build is published yet. ` +
+    info.textContent = `No ${PROFILES[key].label} build of the ${EDITIONS[edition].name} is published yet. ` +
       'Build one yourself and load it under Custom ZIP bundle.';
     return;
   }
-  const dir = PROFILES[key].dir;
+  const dir = firmwareDir(edition, key);
   if (rel.meta) {
     const m = rel.meta;
     info.innerHTML = `Release <a href="${m.url}" target="_blank">${m.tag}</a>` +
@@ -485,9 +596,24 @@ window.setRev = function (choice) {
   renderRelease();
 };
 
+window.setEdition = function (ed) {
+  edition = ed;
+  renderRelease();
+};
+
 async function loadReleases() {
   document.getElementById('releaseInfo').textContent = 'Loading release information…';
-  [releases.pre, releases.v3] = await Promise.all([loadProfile('pre'), loadProfile('v3')]);
+  await Promise.all(Object.keys(EDITIONS).flatMap(ed => Object.keys(PROFILES).map(
+    async key => { releases[ed][key] = await loadProfile(ed, key); })));
+  const test = releases.test.pre || releases.test.v3;
+  document.getElementById('edTest').disabled = !test;
+  document.getElementById('edTestText').textContent = test
+    ? 'Try the classic interface and two new drafts, and send your notes.'
+    : 'No test build is published right now.';
+  if (test && test.meta) {
+    // fills in the version field of the form
+    document.getElementById('feedbackLink').href += '&version=' + encodeURIComponent(test.meta.tag);
+  }
   renderRelease();
 }
 loadReleases();
@@ -579,9 +705,6 @@ async function doConnect() {
       log(`Chip revision ${fmtRev(chipRev)}` +
           (detected ? ` (${PROFILES[detected].label} build)` : ', not supported by any build'),
           detected ? 'l-ok' : 'l-err');
-      if (detected === 'v3') {
-        log('v3.x builds are development builds, not yet tested on v3.x hardware.', 'l-err');
-      }
     }
     renderRelease();
 
@@ -625,6 +748,7 @@ window.startFlash = async function () {
   const flashBtn   = document.getElementById('flashBtn');
   connectBtn.disabled = true;
   flashBtn.disabled   = true;
+  document.getElementById('guideDone').style.display = 'none';
   clearProgress();
 
   try {
@@ -634,10 +758,12 @@ window.startFlash = async function () {
     if (currentMode === 'release') {
       const key = activeProfile();
       if (!key) throw new Error('Unknown chip revision. Pick it by hand above.');
-      const rel = releases[key];
-      if (!rel) throw new Error(`No ${PROFILES[key].label} build is published. Use a custom ZIP.`);
-      const dir = PROFILES[key].dir;
-      log(`Downloading the ${PROFILES[key].label} firmware…`);
+      // Kept for the whole download, the buttons still work meanwhile.
+      const ed = edition;
+      const rel = releases[ed][key];
+      if (!rel) throw new Error(`No ${PROFILES[key].label} build of the ${EDITIONS[ed].name} is published. Use a custom ZIP.`);
+      const dir = firmwareDir(ed, key);
+      log(`Downloading the ${PROFILES[key].label} firmware, ${EDITIONS[ed].name}…`);
       fileArray = [];
       fileNames = [];
       for (const ff of rel.files) {
@@ -680,6 +806,7 @@ window.startFlash = async function () {
     log('Flash complete. Resetting device…', 'l-ok');
     await esploader.after('hard_reset');
     log('Device reset. Flash successful! ✓', 'l-ok');
+    document.getElementById('guideDone').style.display = 'block';
 
   } catch (e) {
     log('Flash error: ' + e.message, 'l-err');
