@@ -138,7 +138,12 @@ def _op_key(r):
         if found:
             matrix, i = found
             matrix.set_selected_button(i)
-            matrix.send_event(lv.EVENT.VALUE_CHANGED, None)
+            # same events as a finger: LVGL itself sends VALUE_CHANGED on
+            # release for some keys, the screens listen to one or the other
+            if not (matrix.has_button_ctrl(i, lv.buttonmatrix.CTRL.CLICK_TRIG)
+                    or matrix.has_button_ctrl(i, lv.buttonmatrix.CTRL.POPOVER)):
+                matrix.send_event(lv.EVENT.VALUE_CHANGED, None)
+            matrix.send_event(lv.EVENT.RELEASED, None)
             return True
     raise ValueError("no key %r on the screen" % r["key"])
 
