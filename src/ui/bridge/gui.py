@@ -1,5 +1,6 @@
 """Runs a draft interface as the home screen of the regular async GUI"""
 import asyncio
+import time
 
 import lvgl as lv
 
@@ -116,6 +117,18 @@ def make_gui(base, skin, make_home):
         def start(self, *args, **kwargs):
             super().start(*args, **kwargs)
             skin.apply()
+
+        async def update_loop(self, dt):
+            """
+            The drafts animate whole screens, which takes longer to draw than
+            the pause between two updates. Count the drawing as part of the
+            pause, but always leave some time for the other tasks.
+            """
+            while True:
+                start = time.ticks_ms()
+                update(dt)
+                spent = time.ticks_diff(time.ticks_ms(), start)
+                await asyncio.sleep_ms(max(2, dt - spent))
 
         async def load_screen(self, scr):
             ui.started()
