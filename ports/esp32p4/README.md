@@ -140,6 +140,9 @@ ports/esp32p4/tools/build.sh erase
 ports/esp32p4/tools/build.sh flash
 ```
 
+O MicroPython recebe as correções de `ports/esp32p4/patches/`, aplicadas pelo
+`setup.sh` e conferidas a cada `build.sh`.
+
 `idf.py flash` **não** funciona nesta combinação: o wrapper procura
 `components/esptool_py/esptool.py`, que não existe mais (o esptool virou pacote
 pip, v4.12.0). O `tools/build.sh flash` chama o módulo direto.
