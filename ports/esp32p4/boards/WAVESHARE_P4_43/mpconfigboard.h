@@ -54,3 +54,9 @@ void p4board_startup(void);
 // ripemd160 (enderecos). Desligar o embutido evita duas implementacoes
 // disputando o mesmo nome.
 #define MICROPY_PY_HASHLIB (0)
+
+// LVGL draws and calls back into Python on the stack of the MicroPython task,
+// and a tap that opens a screen nests all of it. With the default 16 KB the
+// interface drafts came within 3 KB of the end, and running over it restarts
+// the board. This comes out of internal RAM, which has several hundred KB free.
+#define MICROPY_TASK_STACK_SIZE (32 * 1024)
