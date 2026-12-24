@@ -49,6 +49,8 @@ def main():
         languages = sorted(sources.glob("specter_ui_??.json"))
         for path in languages:
             text = path.read_text(encoding="utf-8")
+            # line breaks that were escaped twice
+            text = text.replace("\\\\n", "\\n")
             for char, plain in PLAIN.items():
                 text = text.replace(char, plain.replace('"', '\\"'))
             json.loads(text)

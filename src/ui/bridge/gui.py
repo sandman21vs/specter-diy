@@ -21,7 +21,7 @@ class Home:
     def install(cls):
         for name in (
             "prepare", "dispatch", "result", "set_value", "show_loader", "hide_loader",
-            "enter", "leave",
+            "enter", "leave", "go",
         ):
             setattr(cls, name, getattr(Home, name))
         return cls
@@ -47,6 +47,20 @@ class Home:
     def set_value(self, value):
         """Used by automated tests: same as tapping a menu entry"""
         self.navigate_to(value)
+
+    def go(self, target):
+        """Navigation that was not started by a tap: no animation"""
+        display = lv.display_get_default()
+        theme = display.get_theme()
+        animations = self.ui_state.are_animations_enabled
+        # may run while screens of the firmware are in use, see show_home()
+        display.set_theme(None)
+        self.ui_state.are_animations_enabled = False
+        try:
+            self.navigate_to(target)
+        finally:
+            self.ui_state.are_animations_enabled = animations
+            display.set_theme(theme)
 
     def show_loader(self, text="Please wait until the process is complete.",
                     title="Processing..."):
