@@ -1,4 +1,9 @@
 import os
+# picks the interface; has to run before anything imports the screens
+import ui
+
+ui.load()
+
 from specter import Specter
 from gui.specter import SpecterGUI
 
@@ -31,12 +36,14 @@ def _qr_scanner_present():
         return True
 
 
-def main(apps=None, network="main", keystore_cls=None):
+def main(apps=None, network=None, keystore_cls=None):
     """
     apps: list of apps to load
-    network: default network to operate
+    network: default network to operate, None to let the build decide
     keystores: list of KeyStore classes that can be used
     """
+    if network is None:
+        network = ui.default_network()
     # Init display first as it also inits the SDRAM
     display.init(False)
     # create virtual file system /sdram
@@ -68,11 +75,11 @@ def main(apps=None, network="main", keystore_cls=None):
 
     # define GUI
     if not platform.simulator:
-        gui = SpecterGUI()
+        gui = ui.gui_class(SpecterGUI)()
     else:
         # this GUI can simulate user actions for automated testing
         from gui.tcp_gui import TCPGUI
-        gui = TCPGUI()
+        gui = ui.gui_class(TCPGUI)()
 
     # inject the folder where keystore stores it's data
     KeyStore.path = platform.fpath("/flash/keystore")
@@ -94,7 +101,7 @@ def main(apps=None, network="main", keystore_cls=None):
 
     # make Specter instance
     settings_path = platform.fpath("/flash")
-    specter = Specter(
+    specter = ui.specter_class(Specter)(
         gui=gui,
         keystores=keystores,
         hosts=hosts,

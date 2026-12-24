@@ -29,6 +29,7 @@ from gui.screens.mnemonic import MnemonicPrompt
 from helpers import gen_mnemonic, fix_mnemonic
 from errors import BaseError
 from keystore.core import KeyStoreUnavailable
+import ui
 
 
 class SpecterError(BaseError):
@@ -43,6 +44,8 @@ class Specter:
     SETTINGS_DIR = None
     # global settings
     GLOBAL = {}
+    # the test version notice is shown once per boot
+    notice_shown = False
 
     def __init__(self, gui, keystores, hosts, apps, settings_path, network="main"):
         # so hosts can call methods of Specter
@@ -175,6 +178,9 @@ class Specter:
         self.keystore = keystore_cls()
 
     async def setup(self):
+        if not self.notice_shown:
+            self.notice_shown = True
+            await ui.boot_notice(self.gui)
         try:
             while True:
                 # check if the user already selected the keystore class
@@ -317,6 +323,9 @@ class Specter:
             last=(255, None))
         if host == 255:
             return
+        return await self.import_mnemonic_from(host)
+
+    async def import_mnemonic_from(self, host):
         stream = await host.get_data()
         if not stream:
             return
@@ -645,6 +654,8 @@ class Specter:
             (None, "Global settings"),
             (42, "About this device"),
         ]
+        if ui.selectable():
+            buttons.append((8, "Interface: %s" % ui.label(ui.active())))
         if hasattr(self.keystore, "lock"):
             buttons.extend([(777, "Change PIN code")])
         buttons += [
@@ -681,6 +692,8 @@ class Specter:
             elif menuitem == 777:
                 await self.keystore.change_pin()
                 return
+            elif menuitem == 8:
+                await ui.menu(self.gui, reboot)
             elif menuitem == 42:
                 await self.show_about()
                 return

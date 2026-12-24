@@ -1,0 +1,158 @@
+"""Runs a draft interface as the home screen of the regular async GUI"""
+import asyncio
+
+import lvgl as lv
+
+import ui
+from gui.components.battery import Battery
+from gui.components.modal import Modal
+from gui.core import update
+
+
+class Home:
+    """
+    Methods shared by the home screens of the drafts.
+
+    The drafts have their own root object, and MicroPython has no real multiple
+    inheritance, so install() copies these onto the class of the draft.
+    """
+
+    @staticmethod
+    def install(cls):
+        for name in (
+            "prepare", "dispatch", "result", "set_value", "show_loader", "hide_loader",
+            "enter", "leave",
+        ):
+            setattr(cls, name, getattr(Home, name))
+        return cls
+
+    def prepare(self):
+        """To be called before the constructor of the draft"""
+        self.requests = []
+        self.loader = None
+        self.visible = False
+        self.parked = []
+
+    def dispatch(self, action, **kwargs):
+        """Asks the firmware to do something. Ignores double taps."""
+        request = (action, kwargs)
+        if request not in self.requests:
+            self.requests.append(request)
+
+    async def result(self):
+        while not self.requests:
+            await asyncio.sleep_ms(10)
+        return self.requests.pop(0)
+
+    def set_value(self, value):
+        """Used by automated tests: same as tapping a menu entry"""
+        self.navigate_to(value)
+
+    def show_loader(self, text="Please wait until the process is complete.",
+                    title="Processing..."):
+        if self.loader is None:
+            # on the top layer, the drafts lay out their own children
+            self.loader = Modal(lv.display_get_default().get_layer_top())
+        self.loader.set_text(title + "\n\n" + text)
+        update()
+        update()
+
+    def hide_loader(self):
+        if self.loader is not None:
+            self.loader.delete()
+            self.loader = None
+
+    def leave(self):
+        """Another screen is about to be shown"""
+        self.hide_loader()
+        if not self.visible:
+            return
+        self.visible = False
+        # menus and dialogs of the draft live on the top layer and would stay
+        # above the next screen
+        top = lv.display_get_default().get_layer_top()
+        self.parked = []
+        for i in range(top.get_child_count()):
+            child = top.get_child(i)
+            if not child.has_flag(lv.obj.FLAG.HIDDEN):
+                child.add_flag(lv.obj.FLAG.HIDDEN)
+                self.parked.append(child)
+
+    def enter(self):
+        """The home screen is shown again"""
+        if self.visible:
+            return
+        self.visible = True
+        for child in self.parked:
+            child.remove_flag(lv.obj.FLAG.HIDDEN)
+        self.parked = []
+
+
+def make_gui(base, skin, make_home):
+    """
+    base is the stock GUI class (or the one with automation for tests),
+    make_home builds the root object of the draft.
+    """
+
+    class BridgeGUI(base):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.home = None
+
+        def start(self, *args, **kwargs):
+            super().start(*args, **kwargs)
+            skin.apply()
+
+        async def load_screen(self, scr):
+            ui.started()
+            # wait for popups here: nothing may change while one is open
+            while self.background is not None:
+                await asyncio.sleep_ms(10)
+            if self.home is not None:
+                if scr is self.home:
+                    self.home.enter()
+                else:
+                    self.home.leave()
+                    if self.scr is self.home:
+                        # the GUI deletes the screen it replaces, but the
+                        # home screen has to stay: give it an empty one
+                        lv.screen_load(lv.obj())
+            await super().load_screen(scr)
+
+        async def open_popup(self, scr):
+            while self.background is not None:
+                await asyncio.sleep_ms(10)
+            if self.home is not None and self.scr is self.home:
+                self.home.leave()
+            await super().open_popup(scr)
+
+        def prepare_popups(self):
+            """
+            Screens are created before they are shown. While the home screen is
+            active there is no theme, so requests that arrive from the outside
+            (USB) have to turn it on first.
+            """
+            skin.use_theme()
+
+        def back_home(self, state):
+            """A request from the outside is done, show what it changed"""
+            if self.scr is self.home:
+                lv.display_get_default().set_theme(None)
+                self.home.refresh_ui()
+
+        async def show_home(self, state):
+            """Shows the home screen and waits until it asks for something"""
+            state.battery_pct = Battery.VALUE
+            state.is_charging = bool(Battery.CHARGING)
+            state.has_battery = Battery.VALUE is not None
+            if self.home is None:
+                # the draft styles every widget itself
+                lv.display_get_default().set_theme(None)
+                self.home = make_home(state)
+            if self.scr is not self.home:
+                await self.load_screen(self.home)
+            lv.display_get_default().set_theme(None)
+            self.home.refresh_ui()
+            return await self.home.result()
+
+    return BridgeGUI
