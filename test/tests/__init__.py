@@ -9,3 +9,4 @@ from .test_unlock_hosts import *
 from .test_base64_stream import *
 from .test_wallet_loads import *
 from .test_host_prefix import *
+from .test_host_recovery import *
