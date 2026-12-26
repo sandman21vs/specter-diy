@@ -4,6 +4,11 @@ from gui.decorators import on_release
 from gui.screens import QRAlert, Prompt, Alert
 from .commands import DELETE, EDIT, MENU
 
+# The battery takes the last 50 px of the title line of the wallet screen,
+# keep the name and the edit icon clear of it.
+TITLE_MARGIN = 20
+TITLE_RIGHT = HOR_RES - 60
+
 
 class WalletScreen(QRAlert):
     def __init__(self, wallet, network, idx=None, branch_index=0):
@@ -16,11 +21,12 @@ class WalletScreen(QRAlert):
             branch_index=branch_index,
         )
         super().__init__(
-            "    " + wallet.name + "  #708092 " + lv.SYMBOL.EDIT,
+            "",
             format_addr(addr, words=4),
             "bitcoin:" + addr,
         )
         self.title.set_recolor(True)
+        self.set_title(wallet.name)
         self.title.add_flag(lv.obj.FLAG.CLICKABLE)
         self.title.add_event_cb(on_release(self.rename), lv.EVENT.CLICKED, None)
         self.policy = add_label(wallet.policy, y=55, style="hint", scr=self)
@@ -75,6 +81,34 @@ class WalletScreen(QRAlert):
         elif self.branch_index == 1:
             return "Change"
         return "Branch %d" % self.branch_index    
+
+    def set_title(self, name):
+        """
+        Shows the wallet name and the edit icon in one line, clear of the
+        battery. A long name moves to the left, one that is still too long is
+        cut: wrapped, it would cover the lines below. The settings menu shows
+        it in full.
+        """
+        font = self.title.get_style_text_font(lv.PART.MAIN)
+        space = self.title.get_style_text_letter_space(lv.PART.MAIN)
+
+        def width(name, indent):
+            # without the color command, which is not drawn
+            text = indent + name + "  " + lv.SYMBOL.EDIT
+            return lv.text_get_width(text, len(text.encode()), font, space)
+
+        # the indent centers the name instead of the name with the icon
+        indent = "    "
+        if width(name, indent) > 2 * TITLE_RIGHT - HOR_RES:
+            indent = ""
+            self.title.set_x(TITLE_MARGIN)
+            self.title.set_width(TITLE_RIGHT - TITLE_MARGIN)
+            short = name
+            while name and width(short, indent) > TITLE_RIGHT - TITLE_MARGIN:
+                name = name[:-1]
+                short = name.rstrip() + "..."
+            name = short
+        self.title.set_text(indent + name + "  #708092 " + lv.SYMBOL.EDIT)
 
     def rename(self):
         self.set_value(EDIT)
