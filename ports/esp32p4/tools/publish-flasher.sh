@@ -21,6 +21,10 @@
 #   firmware/test/...     as mesmas duas pastas, da release test-interfaces-*
 #                         mais recente. E a opcao "Interface test" da pagina.
 #
+#   firmware/nightly/...  as mesmas duas pastas, com a compilacao noturna. Quem
+#                         atualiza e o tools/publish-nightly.sh; aqui ela so e
+#                         copiada do site atual, para nao sumir.
+#
 #   docs/                 guia de uso, gerado de ports/esp32p4/docs-site
 #
 # O zip v3.x vem da release <tag-v3> se --rev3 for passado, senao da propria
@@ -135,6 +139,15 @@ if [ -n "$TEST_TAG" ]; then
     || { echo "a release $TEST_TAG nao tem specter-diy-wave_43_v3-*.zip" >&2; exit 1; }
 else
   echo "==> Sem teste de interfaces: a opcao fica desligada na pagina"
+fi
+
+# O push abaixo substitui o branch inteiro: leva junto a nightly que esta no ar.
+if [ -z "$LOCAL_DIR" ]; then
+  git -C "$SPECTER_DIR" fetch -q --depth 1 origin gh-pages
+  if git -C "$SPECTER_DIR" cat-file -e FETCH_HEAD:firmware/nightly 2>/dev/null; then
+    git -C "$SPECTER_DIR" archive FETCH_HEAD firmware/nightly | tar -x -C "$SITE"
+    echo "==> Nightly mantida"
+  fi
 fi
 
 # Guia de uso. Vai junto porque o push abaixo substitui o branch inteiro.
