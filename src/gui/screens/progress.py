@@ -21,7 +21,10 @@ class Progress(Alert):
         self.progress.set_recolor(True)
 
     def set_progress(self, val):
-        if isinstance(val, list):
+        if isinstance(val, list) and len(val) > 100:
+            # the marks do not fit on the screen, and take long to draw
+            self.progress.set_text("%d / %d" % (sum(1 for e in val if e), len(val)))
+        elif isinstance(val, list):
             ok = "#00F100 " + lv.SYMBOL.OK + "# "
             no = "#FF9A00 " + lv.SYMBOL.CLOSE + "# "
             self.progress.set_text(" ".join(ok if e else no for e in val))
