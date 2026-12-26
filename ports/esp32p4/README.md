@@ -248,6 +248,9 @@ em todo boot (sobe mesmo assim, mas com secure boot não subiria). O flasher e o
 
 ## Depuração pelo cabo USB
 
+Passo a passo para usar, testar e manter atualizado:
+[debug/README.md](debug/README.md).
+
 > **Insegura de propósito.** Quem tiver o cabo vê a tela, inclusive as palavras
 > da chave, toca nela e executa Python na placa. Use só com chaves de teste.
 

@@ -1,5 +1,11 @@
 # Specter-DIY for ESP32-P4
 
+> [!CAUTION]
+> **This is the USB debug branch, for development only.** It can give a computer
+> full control of the board, including the recovery phrase. For normal use, take
+> the [main branch](https://github.com/sandman21vs/specter-diy/tree/esp32-p4-port).
+> How to use this one: [Testing on the board over USB](ports/esp32p4/debug/README.md).
+
 This is a fork of [cryptoadvance/specter-diy](https://github.com/cryptoadvance/specter-diy)
 that runs the Specter firmware on the **Waveshare ESP32-P4-WIFI6-Touch-LCD-4.3-C**:
 a single off-the-shelf board with a 4.3" touchscreen, a camera for QR codes and a
