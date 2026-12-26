@@ -886,6 +886,10 @@
       "text": "Wallets des Haupt-Seeds",
       "ref_en": "Wallets from main seed"
     },
+    "SCHN_WATCH_ONLY": {
+      "text": "Watch-only-Wallets",
+      "ref_en": "Watch-only wallets"
+    },
     "SCHN_NO_WALLETS": {
       "text": "Keine Wallets registriert",
       "ref_en": "No wallets registered"

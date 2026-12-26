@@ -141,6 +141,7 @@
     "MENU_SWITCH_ADD_WALLET": "Switch / Add Wallet",    
     "MENU_ADD_SEED": "Add Seed",
     "MENU_ADD_WALLET": "Add Wallet",
+    "WALLET_GROUP_WATCH_ONLY": "Watch-only wallets",
     "MENU_MANAGE_BACKUPS": "Manage Backups",
     "MENU_MANAGE_FIRMWARE": "Manage Firmware",
     "MENU_MANAGE_PREFERENCES": "User Preferences",
