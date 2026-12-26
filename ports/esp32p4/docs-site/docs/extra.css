@@ -1,0 +1,4 @@
+.screens { display: flex; flex-wrap: wrap; gap: 1rem; margin: 1rem 0; }
+.screens figure { margin: 0; flex: 0 0 calc((100% - 2rem) / 3); min-width: 9rem; }
+.screens img { width: 100%; border-radius: 8px; border: 1px solid var(--md-default-fg-color--lightest); }
+.screens figcaption { font-size: 0.7rem; margin: 0.4rem 0 0; text-align: left; max-width: none; }

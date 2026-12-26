@@ -23,6 +23,7 @@
 
 set -euo pipefail
 . "$(dirname -- "$0")/env.sh" > /dev/null
+"$P4_DIR/tools/patch-micropython.sh"
 
 if [ "${P4_REV3:-0}" = "1" ]; then
   BUILD_NAME=build-W43-rev3
@@ -53,14 +54,6 @@ if usb_debug_on; then
   echo "USB debug ON (insecure, development only): $BUILD_NAME" >&2
 fi
 BUILD_DIR="$MICROPYTHON_DIR/ports/esp32/$BUILD_NAME"
-
-# Texto que so existe na imagem com depuracao (components/usb_debug).
-refuse_debug_image() {
-  if grep -qa SPECTER-USB-DEBUG-BUILD "$1"; then
-    echo "refusing: $1 was built with USB debug" >&2
-    exit 1
-  fi
-}
 
 compile() {
   # Metadados do git exibidos pelo app; opcional, o app cai em "unknown".
@@ -128,9 +121,12 @@ case "${1:-build}" in
     # e por ele que o publish-flasher.sh separa as duas familias.
     NAME="${2:-$(cd "$SPECTER_DIR" && git rev-parse --short HEAD)}"
     ZIP_NAME="specter-diy-$ZIP_BOARD-$NAME.zip"
-    # Compila aqui, sem depuracao: o ultimo "build" pode ter sido com ela.
+    # Compila aqui: a imagem que ja esta no diretorio pode ser de outra branch.
     compile
-    refuse_debug_image "$BUILD_DIR/micropython.bin"
+    # Marca das compilacoes de desenvolvimento com depuracao pelo cabo USB.
+    if grep -qa SPECTER-USB-DEBUG-BUILD "$BUILD_DIR/micropython.bin"; then
+      echo "imagem compilada com depuracao pelo USB, nao empacoto" >&2; exit 1
+    fi
     STAGE="$(mktemp -d)"
     trap 'rm -rf "$STAGE"' EXIT
     cp "$BUILD_DIR/bootloader/bootloader.bin" "$STAGE/"

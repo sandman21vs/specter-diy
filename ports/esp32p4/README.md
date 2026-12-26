@@ -12,6 +12,19 @@ Trabalho em andamento. Nada aqui é firmware utilizável ainda.
 Enquanto durar o desenvolvimento: **Secure Boot desativado, flash encryption
 desativada, nenhum eFuse queimado.** Toda gravação é reversível.
 
+### Antes de usar com fundos reais
+
+Lista do que ainda precisa ser feito:
+
+- [ ] **Desativar o console do MicroPython na porta UART.** Hoje ele existe em
+      todas as versões, inclusive nas publicadas. Quem conectar um cabo com a
+      placa destravada pode interromper o app, executar Python e chegar às
+      chaves na memória. Fica ligado por enquanto porque ajuda a diagnosticar
+      problemas. Quando for desativado, deve continuar disponível só em builds
+      de desenvolvimento.
+- [ ] Ativar Secure Boot e flash encryption. Sem eles, quem tem a placa na mão
+      pode ler a flash ou gravar outro firmware, com ou sem o console.
+
 ## Restrições que moldam o port
 
 **MicroPython.** O board `ESP32_GENERIC_P4` existe apenas no `master` do
@@ -140,6 +153,9 @@ ports/esp32p4/tools/build.sh erase
 ports/esp32p4/tools/build.sh flash
 ```
 
+O MicroPython recebe as correções de `ports/esp32p4/patches/`, aplicadas pelo
+`setup.sh` e conferidas a cada `build.sh`.
+
 `idf.py flash` **não** funciona nesta combinação: o wrapper procura
 `components/esptool_py/esptool.py`, que não existe mais (o esptool virou pacote
 pip, v4.12.0). O `tools/build.sh flash` chama o módulo direto.
@@ -195,6 +211,15 @@ P4_REV3=1 ports/esp32p4/tools/build.sh package v0.1.0-alpha.9  # specter-diy-wav
 ports/esp32p4/tools/publish-flasher.sh <tag>                   # v3.x da mesma release, se tiver
 ports/esp32p4/tools/publish-flasher.sh <tag> --rev3 <tag-v3>   # v3.x de outra release
 ```
+
+A página também oferece o **teste de interfaces**: um firmware com a interface
+clássica e os rascunhos do Marco (k9ert) e do Schnuartz, para quem quiser
+experimentar e mandar sugestões pelo formulário de issues. Ele vem da release
+`test-interfaces-*` mais recente (`--test <tag>` escolhe outra, `--no-test`
+desliga a opção). O prefixo é outro de propósito: assim ela nunca é confundida
+com a versão atual.
+
+O guia de uso (`docs-site/`, MkDocs Material) sai no mesmo comando, em `/docs/`.
 
 Os zips saem em `ports/esp32p4/deps/`. Sem zip v3.x publicado, a página
 avisa e manda usar o "Custom ZIP bundle".

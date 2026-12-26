@@ -13,6 +13,9 @@ keystore.
 </p>
 <p align="center"><sub>Photos: <a href="https://www.waveshare.com/esp32-p4-wifi6-touch-lcd-4.3.htm">Waveshare</a>.</sub></p>
 
+**[User guide](https://sandman21vs.github.io/specter-diy/docs/)** ·
+**[Web flasher](https://sandman21vs.github.io/specter-diy/)**
+
 > [!WARNING]
 > **Work in progress. Do not use with real funds.** The firmware is built in a
 > development profile: no Secure Boot, no flash encryption, no eFuses burned.
@@ -43,6 +46,7 @@ Every item below was tested on the board.
 | Hardware random number generator | working |
 | ESP32-C6 radio | held in reset (airgapped by design) |
 | Secure boot / flash encryption / secure wipe | **not implemented** |
+| MicroPython console on the UART port | **still open**, [has to be disabled](./ports/esp32p4/README.md#antes-de-usar-com-fundos-reais) before any use with real funds |
 
 ## What you need
 

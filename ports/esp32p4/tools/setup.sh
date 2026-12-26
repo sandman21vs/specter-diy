@@ -43,6 +43,7 @@ if [ ! -d "$MICROPYTHON_DIR/.git" ]; then
 fi
 git -C "$MICROPYTHON_DIR" fetch --quiet origin master
 git -C "$MICROPYTHON_DIR" checkout --quiet "$MICROPYTHON_REF"
+MICROPYTHON_DIR="$MICROPYTHON_DIR" "$P4_DIR/tools/patch-micropython.sh"
 
 step "ESP-IDF v5.5.5 (via specter-bootloader)"
 if [ ! -d "$SPECTER_BOOTLOADER_DIR/.git" ]; then
