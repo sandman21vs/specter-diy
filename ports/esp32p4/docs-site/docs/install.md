@@ -16,6 +16,8 @@
     - **Current version**: the latest release.
     - **Interface test**: the same wallet with [three interfaces](interfaces.md)
       to compare. It is offered only while a test is running.
+    - **Nightly**: the newest code, built automatically every night. Nobody has
+      tried it on a board, so expect problems. Testnet only.
 4. Tick the acknowledgement, click **Connect** and choose the serial port. The
    page reads the chip revision and picks the right build.
 5. Click **Flash**. It takes a few minutes.
