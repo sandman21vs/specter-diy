@@ -49,6 +49,8 @@ class WalletDropUp(DropUp):
             groups.append(groups_by_key[seed])
 
 
+        watch_only = []
+
         ### DISTRIBUTE WALLETS INTO LISTS/GROUPS
         for wallet in sorted(wallets, key=wallet_sort_key):
             if wallet is default_wallet:
@@ -56,9 +58,12 @@ class WalletDropUp(DropUp):
                 continue
 
             owners = self.device_state.seeds_for_wallet(wallet) or []
-            # Skip/Ignore wallets that are not associated with any loaded seed
-            if not owners:
+            if self.device_state.is_watch_only(wallet):
+                watch_only.append(wallet)
                 continue
+            if not owners:
+                # the signers do not tell, but it was imported with this key
+                owners = [wallet.seed]
 
             signers = wallet.get_signers()
             if wallet.isMultiSig:
@@ -82,6 +87,10 @@ class WalletDropUp(DropUp):
                 groups.append(group)
 
             group.items.append(wallet)
+
+        if watch_only:
+            groups.append(WalletDropUpGroup(
+                items=watch_only, heading=self.t("WALLET_GROUP_WATCH_ONLY")))
 
         return groups
 

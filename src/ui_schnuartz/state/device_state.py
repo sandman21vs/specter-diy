@@ -119,12 +119,19 @@ class DeviceState:
             self.ask("remove_seed", seed=seed)
 
     def wallets_for_seed(self, seed):
-        """Return wallets that match this seed (including the shared Default Wallet)."""
+        """
+        Return wallets to list with this seed: the ones it can sign for, the
+        shared Default Wallet and the watch-only ones, which go with any seed.
+        """
         if seed is None:
             return None
         fp = seed.get_fingerprint()
         return [wallet for wallet in self.registered_wallets
-                if wallet.is_default_wallet() or fp in wallet.required_fingerprints]
+                if wallet.is_default_wallet()
+                or fp in wallet.required_fingerprints
+                or self.is_watch_only(wallet)
+                # the signers do not tell, but it was imported with this key
+                or (wallet.seed is seed and not self.seeds_for_wallet(wallet))]
 
     def seed_matches_wallet(self, seed, wallet):
         """Check if a seed's fingerprint is in the wallet's required signers."""
@@ -174,6 +181,10 @@ class DeviceState:
         fps = set(wallet.required_fingerprints)
         return [seed for seed in self.loaded_seeds
                 if seed.get_fingerprint() in fps] 
+
+    def is_watch_only(self, wallet):
+        """None of the loaded keys can sign for this wallet"""
+        return wallet.watch_only and not self.seeds_for_wallet(wallet)
 
     def signing_match_count(self, wallet):
         """Return (matched_count, required_count) for the given wallet."""

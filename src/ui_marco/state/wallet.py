@@ -18,6 +18,8 @@ class Wallet:
         self._label = self.saved_label
         self.isMultiSig = not default and facts.get("multisig", False)
         self.is_custom = not default and facts.get("custom", False)
+        # the key it was imported with can not sign for it
+        self.watch_only = not default and facts.get("watch_only", False)
         self.net = net
         self.threshold = facts.get("threshold")
         self.required_fingerprints = [] if default else facts.get("signers", [])
