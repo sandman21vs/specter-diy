@@ -71,6 +71,21 @@ class HostRecoveryTest(TestCase):
         names = [w.name for w in self.get_manager().wallets]
         self.assertEqual(names, ["Default", "Second"])
 
+    def test_no_wallet_is_deleted_when_memory_runs_out(self):
+        manager = self.get_manager()
+        self.add_second(manager)
+
+        class NoMemory:
+            @classmethod
+            def from_path(cls, path, keystore):
+                raise MemoryError()
+
+        manager.WalletClass = NoMemory
+        with self.assertRaises(MemoryError):
+            manager.load_wallets()
+        names = [w.name for w in self.get_manager().wallets]
+        self.assertEqual(names, ["Default", "Second"])
+
     def test_deleted_default_wallet_stays_deleted(self):
         manager = self.get_manager()
         self.add_second(manager)

@@ -781,6 +781,8 @@ class WalletManager(BaseApp):
             path = self.path + ("/%d" % wid)
             try:
                 wallets.append(self.load_wallet(path))
+            except MemoryError:
+                raise
             except Exception as e:
                 # isolate a corrupt wallet folder: load_wallet already deleted
                 # it - skip it and keep the rest instead of losing every wallet
@@ -792,6 +794,9 @@ class WalletManager(BaseApp):
         try:
             # pass path and key for verification
             return self.WalletClass.from_path(path, self.keystore)
+        except MemoryError:
+            # says nothing about the wallet, it has to stay
+            raise
         except Exception as e:
             # if we failed to load -> delete folder and throw an error
             platform.delete_recursively(path, include_self=True)
