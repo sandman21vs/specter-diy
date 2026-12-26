@@ -118,7 +118,10 @@ class CryptoPSBTEncoder(QREncoder):
         return "" # we don't support full here yet
 
     def __enter__(self):
-        super().__enter__()
+        # the tempfile holds the raw PSBT, not text: reading it in text mode
+        # raises UnicodeError on ports that check UTF-8 (esp32)
+        if self.f is None:
+            self.f = open(self.tempfile, "rb")
         self.encoder = UREncoder(UREncoder.CRYPTO_PSBT, self.f, self._part_len)
         return self
 

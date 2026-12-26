@@ -2,9 +2,9 @@ name: Build
 
 on:
   pull_request:
-    branches: [main, master]
+    branches: [main, master, esp32-p4-port, esp32p4-ui-compare]
   push:
-    branches: [main, master]
+    branches: [main, master, esp32-p4-port, esp32p4-ui-compare]
 
 jobs:
   build:

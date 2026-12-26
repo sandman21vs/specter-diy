@@ -8,7 +8,7 @@ from embit.liquid.transaction import LSIGHASH as SIGHASH
 from embit.liquid.addresses import address as liquid_address
 from embit.liquid.addresses import to_unconfidential
 from .wallet import WalletError, LWallet
-from helpers import is_liquid
+from helpers import is_liquid, format_btc
 import secp256k1
 from platform import get_preallocated_ram
 
@@ -42,6 +42,7 @@ class LWalletManager(WalletManager):
     # supported networks
     Networks = {k: v for k, v in NETWORKS.items() if v.get("blech32")}
     DEFAULT_SIGHASH = (SIGHASH.ALL | SIGHASH.RANGEPROOF)
+    NET_SIGHASH = SIGHASH
 
 
     def __init__(self, path):
@@ -59,6 +60,12 @@ class LWalletManager(WalletManager):
         if sighash not in SIGHASH_NAMES:
             raise WalletError("Unknown sighash type: %d!" % sighash)
         return { "name": SIGHASH_NAMES[sighash], "warning": "" }
+
+    def default_sighash(self, inp):
+        # Liquid has no taproot path and no bare SIGHASH_DEFAULT (0):
+        # the default is always ALL | RANGEPROOF. A bare 0 stays a
+        # custom/unknown sighash and is rejected by get_sighash_info.
+        return self.DEFAULT_SIGHASH
 
 
     def get_address(self, psbtout):
@@ -228,7 +235,7 @@ class LWalletManager(WalletManager):
             else:
                 name = w.name
             amount = wallets[w]["amount"]
-            spend = ", ".join("%s %s" % ("???" if val < 0 else "%.8f" % (val/1e8), self.asset_label(asset)) for asset, val in amount.items())
+            spend = ", ".join("%s %s" % ("???" if val < 0 else format_btc(val), self.asset_label(asset)) for asset, val in amount.items())
             spends.append('%s\nfrom "%s"' % (spend, name))
         title = "Inputs:\n" + "\n".join(spends)
         if meta.get("issuance", False):
@@ -296,7 +303,7 @@ class LWalletManager(WalletManager):
             inp.verify(ignore_missing=True)
 
             # check sighash in the input
-            if inp.sighash_type is not None and inp.sighash_type != self.DEFAULT_SIGHASH:
+            if inp.sighash_type is not None and inp.sighash_type != self.default_sighash(inp):
                 metainp["sighash"] = self.get_sighash_info(inp.sighash_type)["name"]
 
             if inp.issue_value:
