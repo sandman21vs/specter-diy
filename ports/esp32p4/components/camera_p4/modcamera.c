@@ -99,8 +99,8 @@ static mp_obj_t camera_scan_fn(void) {
     size_t length = 0;
     esp_err_t err = p4camera_scan(payload, sizeof(payload), &length);
     if (err == ESP_ERR_NOT_FOUND || err == ESP_ERR_TIMEOUT) {
-        /* Nenhum QR legivel neste quadro, ou o quadro nao chegou a tempo:
-         * casos normais do laco de leitura, nao erro. */
+        /* No code read since the last call: the normal case of the
+         * scan loop, not an error. */
         return mp_const_none;
     }
     check(err, "scan");
@@ -119,8 +119,8 @@ static mp_obj_t camera_gray_size_fn(void) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_0(camera_gray_size_obj, camera_gray_size_fn);
 
-/* camera.preview(w, h) -> memoryview RGB565 de w*h*2 bytes, atualizado a cada
- * scan(). O buffer pertence ao driver e nunca e liberado, entao a tela pode
+/* camera.preview(w, h) -> memoryview RGB565 de w*h*2 bytes, updated by
+ * preview_frames() with the newest frame of the scan tasks. O buffer pertence ao driver e nunca e liberado, entao a tela pode
  * continuar apontando para ele. */
 static mp_obj_t camera_preview_fn(mp_obj_t width_obj, mp_obj_t height_obj) {
     mp_int_t width = mp_obj_get_int(width_obj);
@@ -147,6 +147,16 @@ static mp_obj_t camera_preview_frames_fn(void) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_0(camera_preview_frames_obj, camera_preview_frames_fn);
 
+/* Milliseconds since a code was last located (read or not), None if never. */
+static mp_obj_t camera_seen_ms_fn(void) {
+    uint32_t ago = p4camera_seen_ago_ms();
+    if (ago == UINT32_MAX) {
+        return mp_const_none;
+    }
+    return mp_obj_new_int_from_uint(ago);
+}
+static MP_DEFINE_CONST_FUN_OBJ_0(camera_seen_ms_obj, camera_seen_ms_fn);
+
 static const mp_rom_map_elem_t camera_module_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR_camera) },
     { MP_ROM_QSTR(MP_QSTR_init),     MP_ROM_PTR(&camera_init_obj) },
@@ -163,6 +173,7 @@ static const mp_rom_map_elem_t camera_module_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_preview),  MP_ROM_PTR(&camera_preview_obj) },
     { MP_ROM_QSTR(MP_QSTR_preview_off), MP_ROM_PTR(&camera_preview_off_obj) },
     { MP_ROM_QSTR(MP_QSTR_preview_frames), MP_ROM_PTR(&camera_preview_frames_obj) },
+    { MP_ROM_QSTR(MP_QSTR_seen_ms),  MP_ROM_PTR(&camera_seen_ms_obj) },
 };
 static MP_DEFINE_CONST_DICT(camera_module_globals, camera_module_globals_table);
 
