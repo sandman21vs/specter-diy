@@ -147,6 +147,33 @@ and run it from the serial console. It says which step fails: the reader, the
 card, the ATR or the command exchange. If the reader does not answer, the two
 wires are most likely swapped.
 
+### Turning the hat off with the board (optional)
+
+The hat's 5 V comes from before the board's POWER button. On a battery, the
+hat stays powered with the board switched off: the chip takes about 4.5 mA
+(measured) and the LED about 4 mA more (calculated). Until this is changed in
+the hat itself, two small changes with a soldering iron avoid it, with no new
+parts:
+
+1. Unplug the battery and USB, and take the hat off the board.
+2. **R46:** lift the end that faces away from C45 and wire it to header pin 17
+   (3V3). Pin 1 is the same 3V3. Leave the end next to C45 soldered.
+3. **R38:** remove it. The LED on the hat no longer lights up.
+4. The pad left bare under R46 still carries 5 V. Before powering up, check with
+   a multimeter that it does not touch the lifted end, and that 3V3 and 5V are
+   not shorted.
+
+![R46 with its left end lifted and wired to header pin 17 (3V3), and R38, next to the LED, removed](docs/pictures/esp32p4/smartcard-hat-standby.jpg)
+
+R46 holds the reset of the SEC1210. The 3V3 goes away when the board is switched
+off, the reset goes low and the chip sleeps, at 1 µA or less according to its
+datasheet. The chip itself still runs on 5 V.
+
+I tested this on a V1.0.8: the reader works with R46 on 3V3, and with R46 tied
+to ground the current dropped to zero on my multimeter. On the board, switched
+off with the POWER button, I got the same result. V1.0.9 has both resistors in
+the same place, but I have not tried it there, nor on a Raspberry Pi. The board's own 5 V supply stays on either way and still uses some battery.
+
 ## Smartcard over NFC (experimental)
 
 > **Proof of concept.** It worked on the board in the first trials and has had
