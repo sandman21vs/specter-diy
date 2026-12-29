@@ -10,7 +10,7 @@ from gui.decorators import on_release
 from gui.screens.settings import HostSettings
 from gui.screens import Alert
 from helpers import read_until, read_write, a2b_base64_stream
-from microur.decoder import FileURDecoder
+from .ur_decoder import FileURDecoder
 from microur.util import cbor
 
 QRSCANNER_TRIGGER = config.QRSCANNER_TRIGGER
