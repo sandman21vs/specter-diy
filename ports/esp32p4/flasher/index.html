@@ -109,7 +109,7 @@
     .guide-done { display: none; margin-top: 1rem; }
     .guide a:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
-    .editions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 1.25rem; }
+    .editions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin-bottom: 1.25rem; }
     @media (max-width: 560px) { .editions { grid-template-columns: 1fr; } }
     .edition {
       text-align: left; padding: 0.85rem 1rem; border: 1px solid var(--border);
@@ -286,6 +286,10 @@
           <strong>Interface test</strong>
           <span id="edTestText">Checking whether a test build is published…</span>
         </button>
+        <button class="edition" id="edNightly" onclick="setEdition('nightly')" disabled>
+          <strong>Nightly</strong>
+          <span id="edNightlyText">Checking whether a nightly build is published…</span>
+        </button>
       </div>
       <div class="test-note" id="testNote" style="display:none">
         <p>
@@ -299,6 +303,16 @@
         <p><strong>Testnet only.</strong> Tried it? Tell me what works and what should be better:</p>
         <a class="btn-feedback" id="feedbackLink" target="_blank" rel="noopener"
            href="https://github.com/sandman21vs/specter-diy/issues/new?template=interface-feedback.yml">✍ Send feedback</a>
+      </div>
+      <div class="test-note" id="nightlyNote" style="display:none">
+        <p>
+          Built automatically every night from the newest code. <strong>Nobody has tried this
+          build on a board</strong>: it can have bugs, lose what is stored or not start at all. If that
+          happens, flash the current version again.
+        </p>
+        <p><strong>Testnet only.</strong> Found a problem?
+          <a href="https://github.com/sandman21vs/specter-diy/issues/new" target="_blank" rel="noopener">Open an issue</a>
+          with the name of the build.</p>
       </div>
       <div class="rev-select">
         <div class="rev-label">ESP32-P4 chip revision</div>
@@ -376,10 +390,12 @@ import { ESPLoader, Transport } from './vendor/esptool-js-0.7.0.js';
 
 // The published firmware lives next to this page, copied there from the GitHub
 // releases by tools/publish-flasher.sh, one folder per edition. The interface
-// test is optional: without its folder that choice stays disabled.
+// test and the nightly are optional: without the folder that choice stays
+// disabled. The nightly comes from tools/publish-nightly.sh.
 const EDITIONS = {
   current: { base: './firmware',      name: 'current version' },
   test:    { base: './firmware/test', name: 'interface test' },
+  nightly: { base: './firmware/nightly', name: 'nightly' },
 };
 
 // ESP-IDF builds an image for either
@@ -505,8 +521,9 @@ function checkChipRev(name, data) {
 
 // ── Published release ────────────────────────────────────────────────────────
 // releases[edition][key] = { meta, files }, or null when it is not published.
-const releases = { current: { pre: null, v3: null }, test: { pre: null, v3: null } };
-let edition    = 'current'; // 'current' | 'test'
+const releases = { current: { pre: null, v3: null }, test: { pre: null, v3: null },
+                   nightly: { pre: null, v3: null } };
+let edition    = 'current'; // 'current' | 'test' | 'nightly'
 let revChoice  = 'auto'; // 'auto' | 'pre' | 'v3'
 
 function firmwareDir(ed, key) {
@@ -544,6 +561,8 @@ function renderRelease() {
   document.getElementById('edCurrent').classList.toggle('active', edition === 'current');
   document.getElementById('edTest').classList.toggle('active', edition === 'test');
   document.getElementById('testNote').style.display = edition === 'test' ? '' : 'none';
+  document.getElementById('edNightly').classList.toggle('active', edition === 'nightly');
+  document.getElementById('nightlyNote').style.display = edition === 'nightly' ? '' : 'none';
   for (const [id, key] of [['revAuto', 'auto'], ['revPre', 'pre'], ['revV3', 'v3']]) {
     document.getElementById(id).classList.toggle('active', revChoice === key);
   }
@@ -584,7 +603,7 @@ function renderRelease() {
   const dir = firmwareDir(edition, key);
   if (rel.meta) {
     const m = rel.meta;
-    info.innerHTML = `Release <a href="${m.url}" target="_blank">${m.tag}</a>` +
+    info.innerHTML = `${edition === 'nightly' ? 'Build' : 'Release'} <a href="${m.url}" target="_blank">${m.tag}</a>` +
       (m.published ? ` · ${m.published.slice(0, 10)}` : '') +
       (m.zip ? ` · <a href="${dir}/${m.zip}" download>download zip</a>` : '');
   }
@@ -614,6 +633,11 @@ async function loadReleases() {
     // fills in the version field of the form
     document.getElementById('feedbackLink').href += '&version=' + encodeURIComponent(test.meta.tag);
   }
+  const nightly = releases.nightly.pre || releases.nightly.v3;
+  document.getElementById('edNightly').disabled = !nightly;
+  document.getElementById('edNightlyText').textContent = nightly
+    ? 'The newest code, built automatically and not tested on a board.'
+    : 'No nightly build is published right now.';
   renderRelease();
 }
 loadReleases();
