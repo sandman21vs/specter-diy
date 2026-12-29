@@ -581,6 +581,20 @@ mpremote
 
 The hardware tests live in [`ports/esp32p4/`](./ports/esp32p4) (`test_*.py`).
 
+## 3D-printed case
+
+<p align="center">
+  <a href="https://youtu.be/rR5Lh6tmeSI"><img src="docs/pictures/esp32p4/specter2-teaser.gif" alt="Teaser of the Specter 2 case: it opens up in the air, the ESP32-P4 lands on the board, and the finished device turns around" width="540"></a>
+</p>
+<p align="center"><b><a href="https://youtu.be/rR5Lh6tmeSI">Watch the video on YouTube</a></b></p>
+
+A case for the board with the smartcard hat, a battery and an optional NFC
+reader. Print it, put it together, build your own Specter.
+
+**[Case files and instructions](docs/enclosures/specter2-smartcard/README.md)**:
+one 3MF with all the parts, STEP and SolidCraft files, and a step-by-step
+[assembly guide](docs/enclosures/specter2-smartcard/ASSEMBLY.md).
+
 ## How the port works
 
 - Firmware: MicroPython `master` + ESP-IDF v5.5.5, with the Specter app and its
