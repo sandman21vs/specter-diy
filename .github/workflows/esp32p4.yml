@@ -1,0 +1,71 @@
+name: ESP32-P4
+
+on:
+  pull_request:
+  push:
+    branches: [esp32-p4-port, esp32p4-ui-compare]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  firmware:
+    name: Firmware (chip ${{ matrix.chip }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - chip: v1.x
+            rev3: "0"
+            dir: build-W43
+          - chip: v3.x
+            rev3: "1"
+            dir: build-W43-rev3
+    env:
+      P4_REV3: ${{ matrix.rev3 }}
+      P4_RELEASE: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache the toolchain
+        uses: actions/cache@v4
+        with:
+          path: ports/esp32p4/deps/espressif
+          key: esp32p4-toolchain-${{ runner.os }}-${{ hashFiles('ports/esp32p4/tools/setup.sh') }}
+
+      - name: Prepare the build environment
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build libusb-1.0-0
+          ports/esp32p4/tools/setup.sh
+
+      - name: Build
+        run: ports/esp32p4/tools/build.sh
+
+      - name: Check the image
+        run: |
+          image=ports/esp32p4/deps/micropython/ports/esp32/${{ matrix.dir }}/micropython.bin
+          if grep -qa SPECTER-USB-DEBUG-BUILD "$image"; then
+            echo "::error::This firmware was built with USB debug"
+            exit 1
+          fi
+          size=$(stat -c %s "$image")
+          limit=$((0x400000))
+          free=$((limit - size))
+          echo "Chip ${{ matrix.chip }}: $size bytes, $free free ($((free * 100 / limit))%)" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$free" -lt 40960 ]; then
+            echo "::warning::Only $free bytes left in the app partition"
+          fi
