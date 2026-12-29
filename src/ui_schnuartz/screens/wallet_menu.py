@@ -27,14 +27,18 @@ _ADDR_NAME_KEYS = {
 _ADDR_ORDER = {ADDR_NATIVE_SEGWIT: 0, ADDR_NESTED_SEGWIT: 1, ADDR_LEGACY: 2, ADDR_TAPROOT: 3}
 
 
-def _build_grouped(wallets):
+def _build_grouped(wallets, is_watch_only):
     """Build hierarchy: Wallet Type → Address Type → wallets.
     Returns [(type_heading, [(addr_heading, [wallets])])]"""
     # Separate by wallet type
     singlesig = []
     multisig = []
     miniskript = []
+    watch_only = []
     for w in wallets:
+        if is_watch_only(w):
+            watch_only.append(w)
+            continue
         # Specter: the default wallet is listed too, to be able to select it
         if not w.is_standard():
             miniskript.append(w)
@@ -83,6 +87,14 @@ def _build_grouped(wallets):
     # Miniskript group
     if miniskript:
         result.append((_tr("COMMON_MINISCRIPT"), [(_tr("ADD_WALLET_CUSTOM"), miniskript)]))
+
+    if watch_only:
+        addr_groups = {}
+        for w in watch_only:
+            addr_groups.setdefault(w.address_type or ADDR_NATIVE_SEGWIT, []).append(w)
+        result.append((_tr("SCHN_WATCH_ONLY"), [
+            (_tr(_ADDR_NAME_KEYS.get(at, "SCHN_OTHER")), addr_groups[at])
+            for at in sorted(addr_groups, key=lambda t: _ADDR_ORDER.get(t, 99))]))
 
     return result
 
@@ -149,7 +161,7 @@ class WalletMenu(lv.obj):
         self._list.clean()
 
         wallets = state.wallets_for_seed(state.active_seed) or state.registered_wallets
-        groups = _build_grouped(wallets)
+        groups = _build_grouped(wallets, state.is_watch_only)
 
         if not groups:
             empty = lv.label(self._list)

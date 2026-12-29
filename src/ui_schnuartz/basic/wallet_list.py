@@ -118,7 +118,7 @@ class WalletList(lv.obj):
         wallets = state.wallets_for_seed(state.active_seed) or []
         # Specter: also the default wallet, there would be no way back to it
         others = list(wallets)
-        others.sort(key=_wallet_sort_key)
+        others.sort(key=lambda w: (state.is_watch_only(w), _wallet_sort_key(w)))
 
         for w in others:
             self._add_row(w)
@@ -172,6 +172,10 @@ class WalletList(lv.obj):
         row.set_flex_flow(lv.FLEX_FLOW.ROW)
         row.set_flex_align(lv.FLEX_ALIGN.START, lv.FLEX_ALIGN.CENTER, lv.FLEX_ALIGN.CENTER)
         row.set_style_pad_column(PAD_SM, 0)
+
+        if state.is_watch_only(wallet):
+            eye = lv.image(row)
+            BTC_ICONS.VISIBLE(theme_color(GREY_LIGHT_HEX)).add_to_parent(eye, zoom=140)
 
         # Type symbol
         sym = _get_type_symbol(wallet)

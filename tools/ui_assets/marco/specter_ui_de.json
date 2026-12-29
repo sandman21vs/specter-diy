@@ -458,6 +458,10 @@
       "text": "Seed hinzufügen",
       "ref_en": "Add Seed"
     },
+    "WALLET_GROUP_WATCH_ONLY": {
+      "text": "Watch-only-Wallets",
+      "ref_en": "Watch-only wallets"
+    },
     "MENU_ADD_WALLET": {
       "text": "Wallet hinzufügen",
       "ref_en": "Add Wallet"

@@ -144,6 +144,10 @@ class DeviceState:
         return [seed for seed in self.loaded_seeds
                 if seed.get_fingerprint() in fps] 
 
+    def is_watch_only(self, wallet):
+        """None of the loaded keys can sign for this wallet"""
+        return wallet.watch_only and not self.seeds_for_wallet(wallet)
+
     def signing_match_count(self, wallet):
         """Return (matched_count, required_count) for the given wallet."""
         if not wallet:

@@ -33,9 +33,10 @@ def wallet_facts(wallet):
     signers = []
     accounts = []
     for key in descriptor.keys:
+        if key.fingerprint is not None:
+            signers.append(hexlify(key.fingerprint).decode())
         if key.origin is None:
             continue
-        signers.append(hexlify(key.origin.fingerprint).decode())
         path = key.origin.derivation
         if len(path) > 2:
             accounts.append(path[2] & 0x7FFFFFFF)
@@ -55,6 +56,7 @@ def wallet_facts(wallet):
         "threshold": threshold,
         "account": accounts[0] if accounts and min(accounts) == max(accounts) else 0,
         "custom": bool(wallet.is_complex),
+        "watch_only": bool(wallet.is_watchonly),
         "path": path,
     }
 

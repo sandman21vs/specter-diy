@@ -227,6 +227,7 @@
     "SCHN_REJECT": "Reject",
     "SCHN_WALLETS_MAIN_SEED": "Wallets from main seed",
     "SCHN_NO_WALLETS": "No wallets registered",
+    "SCHN_WATCH_ONLY": "Watch-only wallets",
     "SCHN_XPUB_EXPORT": "xPub Export",
     "SCHN_NO_WALLET_SELECTED": "No wallet selected",
     "SCHN_WALLET_TYPE": "WALLET TYPE",
