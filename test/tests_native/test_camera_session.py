@@ -62,7 +62,7 @@ def _load_qr():
         for name in (
             "pyb", "platform", "lvgl", "gui", "gui.common", "gui.screens",
             "gui.screens.settings", "helpers", "microur", "microur.decoder",
-            "microur.util",
+            "microur.util", "hosts.ur_decoder",
         )
     }
     stubs.update({"hosts": package, "hosts.core": core, "gui.decorators": decorators})

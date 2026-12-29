@@ -10,7 +10,7 @@ from gui.decorators import on_release
 from gui.screens.settings import HostSettings
 from gui.screens import Alert
 from helpers import read_until, read_write, a2b_base64_stream
-from microur.decoder import FileURDecoder
+from .ur_decoder import FileURDecoder
 from microur.util import cbor
 
 QRSCANNER_TRIGGER = config.QRSCANNER_TRIGGER
@@ -30,6 +30,11 @@ MODEL_M3Y = 2
 RETRY_DELAY_MS = 100
 DELAY_AFTER_FACTORY_RESET = 200
 CHUNK_TIMEOUT = 0.5
+
+""" Most parts an animated QR code can have. The number comes from the QR code:
+the progress shows a mark for every part, and a code that claims 99999 parts
+keeps the device busy until it is restarted. """
+MAX_PARTS = 1000
 
 # ------ GM65 Scanner
 # Header:0x7E 0x00 Types:0x08 Lens:0x01 Address:0x00D9 Data:0x55 (Restore to user setting) - 0x50 (Restore to factory setting) CRC: 0xABCD (no checksum)
@@ -924,7 +929,17 @@ class QRHost(Host):
 
     def process_bcur2(self, f):
         gc.collect()
-        if self.decoder.read_part(f):
+        start = f.tell()
+        try:
+            complete = self.decoder.read_part(f)
+        except AssertionError:
+            # The part does not belong to the ones collected so far: the
+            # sender changed the density or shows another code. Start over
+            # with this part. If a new decoder refuses it too, it is invalid.
+            f.seek(start)
+            self.decoder = FileURDecoder(self.path)
+            complete = self.decoder.read_part(f)
+        if complete:
             self._stop_scanner()
             fname = self.path + "/data.txt"
             with self.decoder.result() as b:
@@ -1076,7 +1091,7 @@ class QRHost(Host):
         m, n = prefix[1:].split(b"of")
         m = int(m)
         n = int(n)
-        if n < m or m < 0 or n < 0:
+        if not 1 <= m <= n <= MAX_PARTS:
             raise HostError("Invalid prefix")
         return m, n
 

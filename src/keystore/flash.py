@@ -226,6 +226,18 @@ class FlashKeyStore(RAMKeyStore):
         return "specterdiy%s" % hexid
 
 
+    def suggested_name(self):
+        """Name offered for a key that is about to be stored.
+
+        The name is readable by anyone with access to the storage, so it must
+        not contain anything of the recovery phrase. It is the fingerprint of
+        the bare seed: the passphrase is not stored, so this is the fingerprint
+        the device shows when the key is loaded again.
+        """
+        self.show_loader(title="Calculating fingerprint...")
+        root = bip32.HDKey.from_seed(bip39.mnemonic_to_seed(self.mnemonic))
+        return hexlify(root.child(0).fingerprint).decode()
+
     async def save_mnemonic(self):
         if self.is_locked:
             raise KeyStoreError("Keystore is locked")
@@ -233,7 +245,7 @@ class FlashKeyStore(RAMKeyStore):
             raise KeyStoreError("Recovery phrase is not loaded")
 
         path = self.flashpath
-        filename = await self.get_input(suggestion=self.mnemonic.split()[0])
+        filename = await self.get_input(suggestion=self.suggested_name())
         if filename is None:
             return
 

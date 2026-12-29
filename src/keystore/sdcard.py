@@ -63,7 +63,7 @@ class SDKeyStore(FlashKeyStore):
         )
         if path is None:
             return
-        filename = await self.get_input(suggestion=self.mnemonic.split()[0])
+        filename = await self.get_input(suggestion=self.suggested_name())
         if filename is None:
             return
 
