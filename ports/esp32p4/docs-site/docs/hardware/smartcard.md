@@ -26,6 +26,9 @@ On V1.0.9 and later: **R47 and R48 fitted, R44 and R45 left empty.**
 Older hats need two wires instead. The pins and pictures are in the
 [wiring notes](https://github.com/sandman21vs/specter-diy#fitting-the-hat-for-the-esp32-p4).
 
+On a battery, the hat keeps using power with the board switched off. Two small
+solder changes [avoid that](https://github.com/sandman21vs/specter-diy#turning-the-hat-off-with-the-board-optional).
+
 ## Use it
 
 1. Insert the card and power the board. The device finds the card at boot.
