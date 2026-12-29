@@ -21,6 +21,8 @@ class KeyStore:
     COLOR = "FF9A00"
     path = None
     load_button = None
+    # why is_available() refused a storage that is there, None if it is not
+    problem = None
 
 
     @classmethod

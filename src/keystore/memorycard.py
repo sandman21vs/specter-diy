@@ -54,6 +54,7 @@ In this mode device can only operate when the smartcard is inserted!"""
 
     @classmethod
     def is_available(cls):
+        cls.problem = None
         if not cls.connection.isCardInserted():
             return False
         try:
@@ -65,6 +66,7 @@ In this mode device can only operate when the smartcard is inserted!"""
             return True
         except Exception as e:
             print(e)
+            cls.problem = cls._explain(e)
             return False
 
 
@@ -345,12 +347,13 @@ In this mode device can only operate when the smartcard is inserted!"""
             pin = await self.get_pin()
             self._unlock(pin)
 
-    def _explain(self, e):
+    @classmethod
+    def _explain(cls, e):
         """Tells the user why the card can not be used, and what to do"""
-        if not self.connection.isCardInserted():
+        if not cls.connection.isCardInserted():
             return "The smartcard was removed.\n\nPlease insert it again."
         if isinstance(e, ISOException):
-            if str(e) in self.NO_APPLET:
+            if str(e) in cls.NO_APPLET:
                 return (
                     "This smartcard does not have the Specter applet.\n\n"
                     "Use another card or install the applet on this one."

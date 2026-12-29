@@ -176,6 +176,16 @@ class Specter:
             # if none are available just wait for it
             # if keystore_cls is None:
             #     await asyncio.sleep_ms(50)
+        for keystore in self.keystores:
+            # there is a card, but it can not be used: do not go on with
+            # another storage without a word
+            if keystore is not keystore_cls and keystore.problem is not None:
+                await self.gui.alert(
+                    "%s not used" % keystore.NAME,
+                    "\n\n%s\n\nRestart the device to try again."
+                    % keystore.problem,
+                    button_text="Continue without it",
+                )
         self.keystore = keystore_cls()
 
     async def setup(self):

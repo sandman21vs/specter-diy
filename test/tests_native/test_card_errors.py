@@ -9,6 +9,8 @@ from keystore.core import KeyStoreError
 from keystore.javacard.applets.applet import ISOException
 from keystore.javacard.applets.memorycard import MemoryCardApplet
 from keystore.memorycard import MemoryCard
+from keystore.sdcard import SDKeyStore
+from specter import Specter
 
 EIO = 5
 
@@ -81,6 +83,42 @@ class SmartcardErrorTest(TestCase):
             with patch.object(MemoryCardApplet, "select", lambda self: None), \
                  patch.object(MemoryCardApplet, "open_secure_channel", side_effect=e):
                 self.assertIn("The smartcard", self.error(FakeConnection()))
+
+
+class StartWithUnusableCardTest(TestCase):
+    """At startup another storage takes over, but not without a word"""
+
+    def start(self, connection):
+        alerts = []
+
+        class GUI:
+            async def alert(self, title, msg, **kwargs):
+                alerts.append(title + msg)
+
+        specter = Specter.__new__(Specter)
+        specter.gui = GUI()
+        specter.keystores = [MemoryCard, SDKeyStore]
+        with patch.object(MemoryCard, "connection", connection), \
+             patch.object(MemoryCard, "problem", None):
+            asyncio.run(specter.select_keystore())
+        self.assertIsInstance(specter.keystore, SDKeyStore)
+        return alerts
+
+    def test_card_does_not_answer(self):
+        e = SmartcardException("no ATR")
+        alerts = self.start(FakeConnection(connect_error=e))
+        self.assertEqual(len(alerts), 1)
+        self.assertIn("not responding", alerts[0])
+
+    def test_card_without_the_applet(self):
+        alerts = self.start(FakeConnection(b"\x6a\x82"))
+        self.assertEqual(len(alerts), 1)
+        self.assertIn("does not have the Specter applet", alerts[0])
+
+    def test_no_card(self):
+        connection = FakeConnection()
+        connection.inserted = False
+        self.assertEqual(self.start(connection), [])
 
 
 class FakeSlot:
