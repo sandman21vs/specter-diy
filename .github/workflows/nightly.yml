@@ -1,0 +1,106 @@
+name: Nightly
+
+# Builds the main branch every night and offers it as "Nightly" in the web
+# flasher. Nights without new commits are skipped. GitHub only runs schedules
+# from the default branch, and turns them off after 60 days without activity.
+
+on:
+  schedule:
+    - cron: "23 2 * * *"
+  workflow_dispatch:
+  # only builds, to check changes to the nightly itself
+  pull_request:
+    paths:
+      - .github/workflows/nightly.yml
+      - ports/esp32p4/tools/publish-nightly.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+
+jobs:
+  check:
+    name: Anything new?
+    runs-on: ubuntu-24.04
+    outputs:
+      build: ${{ steps.check.outputs.build }}
+      name: ${{ steps.check.outputs.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        run: |
+          echo "name=nightly-$(date -u +%Y%m%d)-$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+          last=""
+          if git fetch -q --depth 1 origin gh-pages; then
+            last="$(git show FETCH_HEAD:firmware/nightly/wave_43/release.json 2>/dev/null | jq -r '.commit // ""' || true)"
+          fi
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$last" = "$(git rev-parse HEAD)" ]; then
+            echo "Nothing new since the last nightly" >> "$GITHUB_STEP_SUMMARY"
+            echo "build=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+  tests:
+    needs: check
+    if: needs.check.outputs.build == 'yes'
+    uses: ./.github/workflows/test.yml
+
+  firmware:
+    name: Firmware (chip ${{ matrix.chip }})
+    needs: check
+    if: needs.check.outputs.build == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        include:
+          - chip: v1.x
+            rev3: "0"
+          - chip: v3.x
+            rev3: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Prepare the build environment
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build libusb-1.0-0
+          ports/esp32p4/tools/setup.sh
+      - name: Build and package
+        env:
+          P4_REV3: ${{ matrix.rev3 }}
+        run: ports/esp32p4/tools/build.sh package "${{ needs.check.outputs.name }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nightly-${{ matrix.chip }}
+          path: ports/esp32p4/deps/specter-diy-wave_43*-nightly-*.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish to the web flasher
+    needs: [check, tests, firmware]
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    # the only job that can write, and it does not run any of the build
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: nightly
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ports/esp32p4/tools/publish-nightly.sh nightly "${{ needs.check.outputs.name }}"
+          # a push made with the token of a workflow does not rebuild the site
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
