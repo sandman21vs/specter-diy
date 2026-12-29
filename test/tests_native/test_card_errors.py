@@ -101,6 +101,8 @@ class StartWithUnusableCardTest(TestCase):
         with patch.object(MemoryCard, "connection", connection), \
              patch.object(MemoryCard, "problem", None):
             asyncio.run(specter.select_keystore())
+            # NFC found no card: the choice is made again
+            asyncio.run(specter.select_keystore())
         self.assertIsInstance(specter.keystore, SDKeyStore)
         return alerts
 
