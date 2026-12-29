@@ -3,6 +3,7 @@ import gc
 import json
 from io import BytesIO
 import asyncio
+from binascii import hexlify
 
 from platform import (
     CriticalErrorWipeImmediately,
@@ -22,6 +23,7 @@ from hosts import Host, HostError
 from app import BaseApp
 from embit import bip39
 from embit.liquid.networks import NETWORKS
+from gui.screens import Menu
 from gui.screens.settings import HostSettings
 from gui.screens.mnemonic import MnemonicPrompt
 
@@ -57,6 +59,8 @@ class Specter:
         self.gui = gui
         self.path = settings_path
         self.current_menu = self.initmenu
+        # main menu screen while it is open, it shows the key fingerprint
+        self._main_screen = None
         self.dev = False
         self.apps = apps
 
@@ -423,8 +427,15 @@ class Specter:
         if hasattr(self.keystore, "lock"):
             buttons += [(2, "Lock device")]
         buttons += [(3, "Settings")]
+        # the title tells which key is loaded. Not a note below the title: it
+        # takes a line, and the last button would not fit on the screen.
+        scr = Menu(buttons, title=self._fingerprint_title())
+        self._main_screen = scr
         # wait for menu selection
-        menuitem = await self.gui.menu(buttons)
+        try:
+            menuitem = await self.gui.show_screen()(scr)
+        finally:
+            self._main_screen = None
 
         # process the menu button:
         # lock device
@@ -694,6 +705,9 @@ class Specter:
     def fingerprint(self):
         return self.keystore.fingerprint
 
+    def _fingerprint_title(self):
+        return "Fingerprint: %s" % hexlify(self.fingerprint).decode()
+
     def wipe(self):
         # TODO: wipe the smartcard as well?
         # platform.wipe
@@ -803,4 +817,7 @@ class Specter:
                 raise e
         finally:
             self.gui.hide_loader()
+            # a request over USB can load another key behind the main menu
+            if self._main_screen is not None:
+                self._main_screen.title.set_text(self._fingerprint_title())
         return res

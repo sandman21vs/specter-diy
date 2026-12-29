@@ -17,4 +17,5 @@ from .test_nfc_mfrc522 import *
 from .test_nfc_pn532 import *
 from .test_keystore import *
 from .test_qrencoder import *
+from .test_fingerprint import *
 from .test_sdcard_present import *
