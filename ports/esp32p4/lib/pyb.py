@@ -484,14 +484,26 @@ class SDCard:
         # Sem pino de card-detect nesta placa: presenca e "o cartao responde".
         # info() responde de cache depois da primeira inicializacao, entao
         # sozinho nao percebe um cartao removido; ler o bloco 0 percebe.
+        #
+        # An open driver may still refer to a card that has been taken out.
+        # If the probe fails on it, close it and try once more with a new one:
+        # a card that was put back in needs to be initialised again.
+        was_open = self._sd is not None
+        return self._answers() or (was_open and self._answers())
+
+    def _answers(self):
+        """Read block 0; close the driver if the card does not answer"""
         try:
             sd = self._open()
             sd.info()
-            sd.readblocks(0, self._probe)
-            return True
+            # readblocks() does not raise on a failed read: it returns 0 when
+            # the read worked and a negative errno when it did not
+            if sd.readblocks(0, self._probe) == 0:
+                return True
         except Exception:
-            self._close()
-            return False
+            pass
+        self._close()
+        return False
 
     def power(self, state):
         if not state:
