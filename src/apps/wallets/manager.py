@@ -98,10 +98,13 @@ class WalletManager(BaseApp):
         path += "/" + network
         platform.maybe_mkdir(path)
         self.path = path
+        default_path = self.path + "/0"
+        had_default = platform.file_exists(default_path + "/descriptor")
         self.wallets = self.load_wallets()
-        if self.wallets is None or len(self.wallets) == 0:
-            w = self.create_default_wallet(path=self.path + "/0")
-            self.wallets = [w]
+        # a missing one was deleted by the user, but a corrupt one has to come back
+        lost_default = had_default and not platform.file_exists(default_path + "/descriptor")
+        if not self.wallets or lost_default:
+            self.wallets.insert(0, self.create_default_wallet(path=default_path))
 
     def get_address(self, psbtout):
         """Helper function to get an address for every output"""
@@ -167,7 +170,17 @@ class WalletManager(BaseApp):
             elif prefix == b"listwallets":
                 return LIST_WALLETS, stream
             else:
-                return None, None
+                # The first word can also be part of raw data: UR:BYTES with a
+                # space in the payload, or a wallet name ("My wallet&wsh(...").
+                # Anything else is a command for another app, even if its
+                # arguments happen to look like a descriptor.
+                stream.seek(0)
+                head = stream.read(40)
+                stream.seek(0)
+                if not head.startswith(b"UR:BYTES/") and not any(
+                    b"&" + fn in head for fn in (b"wsh(", b"sh(", b"tr(", b"wpkh(", b"pkh(")
+                ):
+                    return None, None
         # if not - we get data any without prefix
         # trying to detect type:
         # probably base64-encoded PSBT
@@ -761,15 +774,29 @@ class WalletManager(BaseApp):
                     if f[0].isdigit() and f[1] == 0x4000
                 ]
             )
-            return [self.load_wallet(self.path + ("/%d" % wid)) for wid in wallet_ids]
         except:
             return []
+        wallets = []
+        for wid in wallet_ids:
+            path = self.path + ("/%d" % wid)
+            try:
+                wallets.append(self.load_wallet(path))
+            except MemoryError:
+                raise
+            except Exception as e:
+                # isolate a corrupt wallet folder: load_wallet already deleted
+                # it - skip it and keep the rest instead of losing every wallet
+                print("Failed to load wallet %d, skipping: %s" % (wid, e))
+        return wallets
 
     def load_wallet(self, path):
         """Loads a wallet with particular id"""
         try:
             # pass path and key for verification
             return self.WalletClass.from_path(path, self.keystore)
+        except MemoryError:
+            # says nothing about the wallet, it has to stay
+            raise
         except Exception as e:
             # if we failed to load -> delete folder and throw an error
             platform.delete_recursively(path, include_self=True)
