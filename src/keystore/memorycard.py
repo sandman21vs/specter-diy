@@ -1,5 +1,6 @@
 from .core import KeyStoreError, PinError
 from .ram import RAMKeyStore
+from .javacard.applets.applet import AppletException, ISOException
 from .javacard.applets.memorycard import MemoryCardApplet, SecureError
 from .javacard.util import get_connection
 from platform import CriticalErrorWipeImmediately
@@ -11,6 +12,7 @@ from gui.screens import Alert, Progress, Menu, Prompt
 import asyncio
 from io import BytesIO
 from binascii import hexlify
+from uscard import SmartcardException
 import lvgl as lv
 
 
@@ -31,6 +33,9 @@ In this mode device can only operate when the smartcard is inserted!"""
     # constants for secret storage
     MAGIC = b"sdiy\x00"  # specter-DIY version 0
     KEYS = {b"\x01": "enc", b"\x02": "entropy"}
+    # answers to the selection of an applet that is not on the card:
+    # "file not found" and "applet selection failed"
+    NO_APPLET = ("6a82", "6999")
     # Button to go to storage menu
     # Menu should be implemented in async storage_menu function
     # Here we only have a single option - to show mnemonic
@@ -325,18 +330,36 @@ In this mode device can only operate when the smartcard is inserted!"""
             # connect and select applet
             try:
                 self.connection.connect(self.connection.T1_protocol)
-            except:
-                raise KeyStoreError("Failed to communicate with the card.")
-            try:
                 self.applet.select()
-            except:
-                raise KeyStoreError("Failed to select the applet")
-            self.applet.open_secure_channel()
+            except Exception as e:
+                print(e)
+                raise KeyStoreError(self._explain(e))
+            try:
+                self.applet.open_secure_channel()
+            except (SmartcardException, AppletException, ISOException) as e:
+                print(e)
+                raise KeyStoreError(self._explain(e))
             self.connected = True
         self.applet.get_pin_status()
         if check_pin and self.is_locked:
             pin = await self.get_pin()
             self._unlock(pin)
+
+    def _explain(self, e):
+        """Tells the user why the card can not be used, and what to do"""
+        if not self.connection.isCardInserted():
+            return "The smartcard was removed.\n\nPlease insert it again."
+        if isinstance(e, ISOException):
+            if str(e) in self.NO_APPLET:
+                return (
+                    "This smartcard does not have the Specter applet.\n\n"
+                    "Use another card or install the applet on this one."
+                )
+            return "The smartcard refused the request (code %s)." % e
+        return (
+            "The smartcard is not responding.\n\n"
+            "Check that it is fully inserted and the right way round."
+        )
 
     async def wait_for_card(self, scr):
         while not self.connection.isCardInserted():
