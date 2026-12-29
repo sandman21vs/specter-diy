@@ -31,6 +31,11 @@ RETRY_DELAY_MS = 100
 DELAY_AFTER_FACTORY_RESET = 200
 CHUNK_TIMEOUT = 0.5
 
+""" Most parts an animated QR code can have. The number comes from the QR code:
+the progress shows a mark for every part, and a code that claims 99999 parts
+keeps the device busy until it is restarted. """
+MAX_PARTS = 1000
+
 # ------ GM65 Scanner
 # Header:0x7E 0x00 Types:0x08 Lens:0x01 Address:0x00D9 Data:0x55 (Restore to user setting) - 0x50 (Restore to factory setting) CRC: 0xABCD (no checksum)
 HEADER = b"\x7E\x00"
@@ -1076,7 +1081,7 @@ class QRHost(Host):
         m, n = prefix[1:].split(b"of")
         m = int(m)
         n = int(n)
-        if n < m or m < 0 or n < 0:
+        if not 1 <= m <= n <= MAX_PARTS:
             raise HostError("Invalid prefix")
         return m, n
 
