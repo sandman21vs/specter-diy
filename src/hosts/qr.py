@@ -929,7 +929,17 @@ class QRHost(Host):
 
     def process_bcur2(self, f):
         gc.collect()
-        if self.decoder.read_part(f):
+        start = f.tell()
+        try:
+            complete = self.decoder.read_part(f)
+        except AssertionError:
+            # The part does not belong to the ones collected so far: the
+            # sender changed the density or shows another code. Start over
+            # with this part. If a new decoder refuses it too, it is invalid.
+            f.seek(start)
+            self.decoder = FileURDecoder(self.path)
+            complete = self.decoder.read_part(f)
+        if complete:
             self._stop_scanner()
             fname = self.path + "/data.txt"
             with self.decoder.result() as b:
