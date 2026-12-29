@@ -196,7 +196,10 @@ class Tester:
                 # some buttons have an icon in front of the text
                 found = [x for x in texts if x == button or x.endswith(" " + button)]
                 if found:
-                    self.tap(found[0])
+                    try:
+                        self.tap(found[0])
+                    except DebugError:
+                        pass    # the screen has just changed
                     break
             else:
                 time.sleep(0.5)
@@ -239,6 +242,12 @@ class Tester:
             time.sleep(0.08)
         seconds = time.time() - start
         self.page.blank()
+        if read:
+            # the scan screen closes by itself: a tap on its Cancel button now
+            # could land on what the menu has in the same place
+            end = time.time() + 5
+            while MENU not in self.texts() and time.time() < end:
+                time.sleep(0.1)
         self.home()
         return read, message, seconds
 
