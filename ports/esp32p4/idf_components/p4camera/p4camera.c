@@ -541,6 +541,19 @@ static uint8_t full_attempt_turn;
  * core writes it in one store. */
 static volatile uint32_t seen_at_ms;
 
+/* Set while the code in view has light modules on a dark background, as some
+ * wallets show it in dark mode. All attempts then run on inverted planes.
+ *
+ * blind_frames counts the frames since a code was last located. After
+ * BLIND_FRAMES of them nothing is known about the colours any more. Frames
+ * and not time, because a frame without a code can take more than two
+ * seconds, and animated codes have some of those between two parts.
+ *
+ * Only used by the decoder task, and reset before it starts. */
+#define BLIND_FRAMES 3
+static bool scan_inverted;
+static uint8_t blind_frames;
+
 /* Every scan buffer may hold a picture of a seed, or a filtered copy of it.
  * Blank them all in one place, so a buffer added later cannot be missed by
  * one of the callers: flush, closing the scan screen, and freeing. */
@@ -675,6 +688,23 @@ static void rgb565_to_full(const uint8_t *src) {
     size_t count = (size_t)frame_width * frame_height;
     for (size_t i = 0; i < count; ++i) {
         full_buffer[i] = (uint8_t)rgb565_luma(pixels[i]);
+    }
+}
+
+/* 255 - x for every byte. The planes are 16-byte aligned and their width is
+ * a multiple of 8, so whole words cover them. */
+static void invert_plane(uint8_t *plane, size_t size) {
+    uint32_t *words = (uint32_t *)plane;
+    for (size_t i = 0; i < size / 4; ++i) {
+        words[i] = ~words[i];
+    }
+}
+
+/* Half-size plane of the frame, inverted for a light-on-dark code. */
+static void build_gray(const uint8_t *frame, bool inverted) {
+    rgb565_to_gray(frame);
+    if (inverted) {
+        invert_plane(gray_buffer, (size_t)gray_width * gray_height);
     }
 }
 
@@ -819,7 +849,10 @@ static void return_decoder_frame(void) {
  * planes are built from it. */
 static bool decode_one(const uint8_t *frame) {
     k_quirc_result_t *result = &decode_result;
-    rgb565_to_gray(frame);
+    if (blind_frames >= BLIND_FRAMES) {
+        scan_inverted = false;
+    }
+    build_gray(frame, scan_inverted);
     /* Cheap attempt first: the half-size plane as it is, which reads clean
      * codes. Then the same plane with grid lines closed and a tile
      * threshold, for hand-filled templates and dim light. Then a fresh
@@ -834,13 +867,32 @@ static bool decode_one(const uint8_t *frame) {
      * because only then is the full-resolution plane built from it. */
     bool seen = false, seen2 = false;
     int found = decode_plane(gray_buffer, gray_width, gray_height, result, &seen);
+    /* A quick look for a code with the opposite colours. If there is one, the
+     * other attempts and the next frames use its colours too.
+     *
+     * While normal codes are being read there is no such look, so their
+     * animation does not lose parts, and none in a frame that is due for the
+     * full-resolution attempt, so the slowest frame does not get slower. */
+    bool look = scan_inverted ? blind_frames > 0
+                              : blind_frames >= BLIND_FRAMES &&
+                                full_attempt_turn + 1 < FULL_ATTEMPT_EVERY;
+    if (!found && !seen && look) {
+        build_gray(frame, !scan_inverted);
+        found = decode_plane(gray_buffer, gray_width, gray_height, result, &seen);
+        if (seen) {
+            scan_inverted = !scan_inverted;
+        }
+        if (!found) {
+            build_gray(frame, scan_inverted);
+        }
+    }
     if (!found) {
         filter_half();
         found = decode_plane(gray_buffer, gray_width, gray_height, result, &seen2);
         seen = seen || seen2;
     }
     if (!found) {
-        rgb565_to_gray(frame);
+        build_gray(frame, scan_inverted);
         qrf_sharpen(gray_buffer, gray_width, gray_height, SHARPEN_RADIUS, SHARPEN_PERCENT,
                     full_buffer);
         found = decode_plane(gray_buffer, gray_width, gray_height, result, &seen2);
@@ -857,6 +909,9 @@ static bool decode_one(const uint8_t *frame) {
     if (full_attempt) {
         full_attempt_turn = 0;
         rgb565_to_full(frame);
+        if (scan_inverted) {
+            invert_plane(full_buffer, full_size);
+        }
     }
     return_decoder_frame();
     if (full_attempt) {
@@ -866,6 +921,9 @@ static bool decode_one(const uint8_t *frame) {
     }
     if (seen || found) {
         seen_at_ms = (uint32_t)(esp_timer_get_time() / 1000) | 1;
+        blind_frames = 0;
+    } else if (blind_frames < BLIND_FRAMES) {
+        ++blind_frames;
     }
     return found;
 }
@@ -1002,6 +1060,8 @@ static esp_err_t start_scan_tasks(void) {
     /* Frames queued while nobody scanned are from before this scan. */
     drop_queued_frames();
     decode_lent = decode_returned = decode_busy = false;
+    scan_inverted = false;
+    blind_frames = BLIND_FRAMES;
     stop_requested = false;
     last_poll_us = esp_timer_get_time();
     if (xTaskCreatePinnedToCore(decode_task, "qr_decode", DECODE_STACK, NULL,
