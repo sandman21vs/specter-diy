@@ -43,6 +43,8 @@ class Specter:
     It will then call the .setup() and .main() functions to display the GUI
     """
     SETTINGS_DIR = None
+    # problem of a card the user was already told about
+    _card_problem = None
     # global settings
     GLOBAL = {}
 
@@ -176,6 +178,20 @@ class Specter:
             # if none are available just wait for it
             # if keystore_cls is None:
             #     await asyncio.sleep_ms(50)
+        for keystore in self.keystores:
+            # there is a card, but it can not be used: do not go on with
+            # another storage without a word. Say it only once, this runs again
+            # when the storage chosen here bows out (NFC without a card).
+            if keystore is not keystore_cls and keystore.problem not in (
+                None, self._card_problem
+            ):
+                self._card_problem = keystore.problem
+                await self.gui.alert(
+                    "%s not used" % keystore.NAME,
+                    "\n\n%s\n\nRestart the device to try again."
+                    % keystore.problem,
+                    button_text="Continue without it",
+                )
         self.keystore = keystore_cls()
 
     async def setup(self):

@@ -59,6 +59,9 @@ class SDHost(Host):
                     fout.write(start)
                     self.copy(fin, fout)
             self.f = open(self.fram,"rb")
+        except OSError as e:
+            platform.sdcard.explain(e)
+            raise
         finally:
             platform.sdcard.unmount()
         return self.f
@@ -135,6 +138,9 @@ class SDHost(Host):
                 with open(new_fname, "wb") as fout:
                     self.copy(stream, fout)
                 stream.seek(0)
+        except OSError as e:
+            platform.sdcard.explain(e)
+            raise
         finally:
             platform.sdcard.unmount()
         show_qr = await self.manager.gui.prompt("Success!", "\n\nProcessed request is saved to\n\n%s\n\nShow as QR code?" % new_fname.split("/")[-1])

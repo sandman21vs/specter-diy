@@ -3,6 +3,7 @@ import sys
 import os
 import pyb
 import gc
+from errors import BaseError
 
 simulator = (sys.platform in ["linux", "darwin"])
 # ESP32-P4 (Waveshare 4.3-C). Roda em hardware, mas nao e um STM32: nao ha
@@ -47,6 +48,9 @@ else:
     _PREALLOCATED = bytearray(0x100000)
     stm = None
 
+# errno of a failed read or write
+EIO = 5
+
 # injected by the boot.py
 i2c = None # I2C to talk to the battery
 
@@ -67,6 +71,10 @@ def maybe_mkdir(path):
         pass
     if not simulator:
         os.sync()
+
+
+class SDCardError(BaseError):
+    NAME = "SD card error"
 
 
 class SDCard:
@@ -97,8 +105,21 @@ class SDCard:
         if self._led is not None:
             self._led.on()
         self._sd.power(True)
-        os.mount(self._sd, "/sd")
+        try:
+            os.mount(self._sd, "/sd")
+        except OSError as e:
+            self.explain(e)
+            raise
         self._mounted = True
+
+    def explain(self, e):
+        """Raises an error the user understands if the card stopped working"""
+        if isinstance(e, OSError) and e.args and e.args[0] == EIO:
+            raise SDCardError(
+                "The SD card could not be read or written.\n\n"
+                "Take it out, put it back in and try again. "
+                "If this keeps happening, use another card."
+            )
 
     def open(self, filename, *args, **kwargs):
         return open(
@@ -127,8 +148,15 @@ class SDCard:
         self.mount()
         return self
 
-    def __exit__(self, *args, **kwargs):
-        self.unmount()
+    def __exit__(self, exc_type, exc, tb):
+        try:
+            self.unmount()
+        except OSError as e:
+            # the first error is the one that matters
+            if exc is None:
+                self.explain(e)
+                raise
+        self.explain(exc)
 
 
 def fpath(fname):
