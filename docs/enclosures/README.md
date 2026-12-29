@@ -2,6 +2,14 @@
 
 There are a few case designs made by the community:
 
+## Specter 2 smartcard case (ESP32-P4)
+
+![](./specter2-smartcard/images/explodida.png)
+
+For the Waveshare ESP32-P4-WIFI6-Touch-LCD-4.3 with the Smartcard Hat, a battery and, if you want, NFC.
+Print files, STEP and SolidCraft sources, the parts list and illustrated assembly steps are in
+[specter2-smartcard](./specter2-smartcard/).
+
 ## Specter-DIY Snap Case
 
 ![](../pictures/gallery/snap-case-double-2.jpg)
