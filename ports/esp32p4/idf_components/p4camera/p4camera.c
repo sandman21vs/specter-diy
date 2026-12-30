@@ -458,11 +458,13 @@ void p4camera_preview_disable(void) {
      * the buffers while they are blanked. The preview buffers outlive the
      * screen, and the scan buffers still hold the last frame handed to the
      * decoder: all may show a seed, so blank them now instead of at the
-     * next scan. */
+     * next scan. The scan buffers go back to the heap too, 1.6 MB of PSRAM
+     * and most of the internal RAM a scan takes; the next scan allocates
+     * them again. */
     join_scan_tasks();
     preview_width = preview_height = 0;
     blank_preview();
-    blank_scan_buffers();
+    free_scan_buffers();
 }
 
 uint32_t p4camera_preview_frames(void) {
