@@ -39,6 +39,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "driver/ppa.h"
 #include "k_quirc.h"
 #include "linux/videodev2.h"
 #include "qrfilter.h"
@@ -90,6 +91,13 @@ static uint8_t *line_buffer;
 static size_t line_size;
 static uint8_t *tile_buffer;
 static size_t tile_size;
+/* First scan attempt: the PPA client, the picture it writes, and the decoder
+ * for it, see decode_fast(). */
+static ppa_client_handle_t ppa_client;
+static uint8_t *fast_buffer;
+static size_t fast_size;
+static uint16_t fast_side;
+static k_quirc_t *fast_quirc;
 /* qrf_selftest() result: -1 not run yet, 0 PIE filter in use, otherwise
  * the failing case and the reference filter in use. */
 static int filter_selftest = -1;
@@ -533,6 +541,12 @@ void p4camera_gray_size(uint16_t *width, uint16_t *height) {
 #define SHARPEN_RADIUS  2
 #define SHARPEN_PERCENT 300
 
+/* First attempt: the centre square of the frame, which is what the preview
+ * shows, reduced to 3/4 (960 -> 720 px). The PPA scales in steps of 1/16. */
+#define FAST_SCALE_NUM 3
+#define FAST_SCALE_DEN 4
+#define FAST_ALIGN     128
+
 /* Run the full-resolution attempt on every n-th frame in which the others found
  * nothing. */
 #define FULL_ATTEMPT_EVERY 3
@@ -556,6 +570,26 @@ static volatile uint32_t seen_at_ms;
 static bool scan_inverted;
 static uint8_t blind_frames;
 
+/* While new parts of an animated code are being read, a frame that the first
+ * attempt cannot read is dropped: it mostly shows the change between two
+ * parts, and the slow attempts would miss the next ones. "New" matters. If
+ * only parts come that were read before, the missing one may need a slow
+ * attempt, so PART_WAIT_MS after the last new part they run again.
+ *
+ * Parts are told apart by a checksum. Only used by the decoder task. */
+#define PART_WAIT_MS 1500
+#define PART_SUMS    128
+static uint32_t part_sums[PART_SUMS];
+static uint8_t part_count;
+static uint8_t part_next;
+static uint32_t new_part_ms;
+
+static void forget_parts(void) {
+    memset(part_sums, 0, sizeof(part_sums));
+    part_count = part_next = 0;
+    new_part_ms = 0;
+}
+
 /* Every scan buffer may hold a picture of a seed, or a filtered copy of it.
  * Blank them all in one place, so a buffer added later cannot be missed by
  * one of the callers: flush, closing the scan screen, and freeing. */
@@ -578,6 +612,13 @@ static void blank_scan_buffers(void) {
     if (tile_buffer) {
         memset(tile_buffer, 0, tile_size);
     }
+    if (fast_buffer) {
+        memset(fast_buffer, 0, fast_size);
+    }
+    /* Blanks the pictures it holds before it frees them. */
+    k_quirc_destroy(fast_quirc);
+    fast_quirc = NULL;
+    forget_parts();
 }
 
 static void free_scan_buffers(void) {
@@ -588,9 +629,44 @@ static void free_scan_buffers(void) {
     free(pad_buffer);
     free(line_buffer);
     free(tile_buffer);
+    free(fast_buffer);
+    fast_buffer = NULL;
+    fast_size = fast_side = 0;
+    if (ppa_client) {
+        ppa_unregister_client(ppa_client);
+        ppa_client = NULL;
+    }
     gray_buffer = full_buffer = work_buffer = pad_buffer = line_buffer = tile_buffer = NULL;
     full_size = work_size = pad_size = line_size = tile_size = 0;
     gray_width = gray_height = 0;
+}
+
+/* Without the PPA the first attempt uses the half-size plane, so nothing here
+ * is an error. */
+static void prepare_fast_attempt(void) {
+    uint16_t square = frame_width < frame_height ? frame_width : frame_height;
+    uint16_t side = square * FAST_SCALE_NUM / FAST_SCALE_DEN;
+    if (side % 4) {
+        return;
+    }
+    ppa_client_config_t config = {
+        .oper_type = PPA_OPERATION_SRM,
+        .max_pending_trans_num = 1,
+    };
+    /* YUV 4:2:0, 12 bits per pixel, in whole cache lines */
+    size_t size = ((size_t)side * side * 3 / 2 + FAST_ALIGN - 1) & ~(size_t)(FAST_ALIGN - 1);
+    fast_buffer = heap_caps_aligned_alloc(FAST_ALIGN, size, MALLOC_CAP_SPIRAM);
+    if (!fast_buffer) {
+        return;
+    }
+    if (ppa_register_client(&config, &ppa_client) != ESP_OK) {
+        ppa_client = NULL;
+        free(fast_buffer);
+        fast_buffer = NULL;
+        return;
+    }
+    fast_size = size;
+    fast_side = side;
 }
 
 static esp_err_t ensure_gray_buffer(void) {
@@ -645,6 +721,7 @@ static esp_err_t ensure_gray_buffer(void) {
     }
     gray_width = width;
     gray_height = height;
+    prepare_fast_attempt();
     return ESP_OK;
 }
 
@@ -744,9 +821,22 @@ static void filter_full(void) {
                    work_buffer);
 }
 
-/* Decodes the first readable code in plane. *seen is set when quirc located
- * a code - three finder patterns forming a grid - even if it could not read
- * it, which is what a code too fine for the plane looks like. */
+/* Decodes the first readable code in the plane that was written into q. *seen
+ * is set when quirc located a code - three finder patterns forming a grid -
+ * even if it could not read it, which is what a code too fine for the plane
+ * looks like. */
+static int decode_loaded(k_quirc_t *q, k_quirc_result_t *result, bool *seen) {
+    k_quirc_end(q, false);
+    int count = k_quirc_count(q);
+    int found = 0;
+    *seen = count > 0;
+    for (int i = 0; i < count && !found; ++i) {
+        found = k_quirc_decode(q, i, result) == K_QUIRC_SUCCESS &&
+                result->valid && result->data.payload_len > 0;
+    }
+    return found;
+}
+
 static int decode_plane(const uint8_t *plane, uint16_t w, uint16_t h,
                         k_quirc_result_t *result, bool *seen) {
     *seen = false;
@@ -759,16 +849,78 @@ static int decode_plane(const uint8_t *plane, uint16_t w, uint16_t h,
         uint8_t *buf = k_quirc_begin(q, NULL, NULL);
         if (buf) {
             memcpy(buf, plane, (size_t)w * h);
-            k_quirc_end(q, false);
-            int count = k_quirc_count(q);
-            *seen = count > 0;
-            for (int i = 0; i < count && !found; ++i) {
-                found = k_quirc_decode(q, i, result) == K_QUIRC_SUCCESS &&
-                        result->valid && result->data.payload_len > 0;
-            }
+            found = decode_loaded(q, result, seen);
         }
     }
     k_quirc_destroy(q);
+    return found;
+}
+
+/* Reduces the centre square of the frame with the PPA, the chip's picture
+ * unit. It cannot write plain luminance on every chip revision, but YUV 4:2:0
+ * has it as whole bytes. The CPU needs several times as long for a plane of
+ * this size. */
+static bool load_fast(const uint8_t *frame) {
+    uint16_t square = frame_width < frame_height ? frame_width : frame_height;
+    float scale = (float)FAST_SCALE_NUM / FAST_SCALE_DEN;
+    ppa_srm_oper_config_t config = {
+        .in.buffer = frame,
+        .in.pic_w = frame_width,
+        .in.pic_h = frame_height,
+        .in.block_w = square,
+        .in.block_h = square,
+        .in.block_offset_x = (frame_width - square) / 2,
+        .in.block_offset_y = (frame_height - square) / 2,
+        .in.srm_cm = PPA_SRM_COLOR_MODE_RGB565,
+        .out.buffer = fast_buffer,
+        .out.buffer_size = fast_size,
+        .out.pic_w = fast_side,
+        .out.pic_h = fast_side,
+        .out.srm_cm = PPA_SRM_COLOR_MODE_YUV420,
+        .out.yuv_range = PPA_COLOR_RANGE_FULL,
+        .out.yuv_std = PPA_COLOR_CONV_STD_RGB_YUV_BT601,
+        .rotation_angle = PPA_SRM_ROTATION_ANGLE_0,
+        .scale_x = scale,
+        .scale_y = scale,
+        .mode = PPA_TRANS_MODE_BLOCKING,
+    };
+    return ppa_client && ppa_do_scale_rotate_mirror(ppa_client, &config) == ESP_OK;
+}
+
+/* Decodes what load_fast() left in fast_buffer.
+ *
+ * quirc adapts its threshold from one picture to the next, so the decoder is
+ * kept while it locates codes. When it does not, the threshold may be the
+ * reason, and it can get stuck there: the next picture gets a new decoder. */
+static int decode_fast(bool inverted, k_quirc_result_t *result, bool *seen) {
+    *seen = false;
+    if (!fast_quirc) {
+        fast_quirc = k_quirc_new();
+        if (fast_quirc && k_quirc_resize(fast_quirc, fast_side, fast_side) != 0) {
+            k_quirc_destroy(fast_quirc);
+            fast_quirc = NULL;
+        }
+    }
+    uint8_t *out = fast_quirc ? k_quirc_begin(fast_quirc, NULL, NULL) : NULL;
+    if (!out) {
+        return 0;
+    }
+    /* Two pixels are three bytes, one of colour and two of luminance. Eight
+     * pixels at a time, as three words in and two words out. */
+    const uint32_t *in = (const uint32_t *)fast_buffer;
+    uint32_t flip = inverted ? UINT32_MAX : 0;
+    for (size_t i = 0; i < (size_t)fast_side * fast_side; i += 8, in += 3) {
+        uint32_t words[2] = {
+            (((in[0] >> 8) & 0xffff) | (in[1] << 16)) ^ flip,
+            ((in[1] >> 24) | ((in[2] & 0xff) << 8) | (in[2] & 0xffff0000)) ^ flip,
+        };
+        memcpy(out + i, words, sizeof(words));
+    }
+    int found = decode_loaded(fast_quirc, result, seen);
+    if (!*seen) {
+        k_quirc_destroy(fast_quirc);
+        fast_quirc = NULL;
+    }
     return found;
 }
 
@@ -783,7 +935,7 @@ static int decode_plane(const uint8_t *plane, uint16_t w, uint16_t h,
  *            it to the decoder when the decoder is free. All driver calls
  *            while scanning come from this task.
  *   decode - builds the planes from the frame, returns the frame, runs the
- *            three attempts and leaves a result for p4camera_scan().
+ *            attempts and leaves a result for p4camera_scan().
  *
  * The grab task has the higher priority: a frame comes every few tens of
  * ms, rendering it is short, and the decoder continues in between.
@@ -847,19 +999,51 @@ static void return_decoder_frame(void) {
     unlock();
 }
 
-/* The three attempts on one frame. Returns the frame as soon as the
+static uint32_t now_ms(void) {
+    return (uint32_t)(esp_timer_get_time() / 1000) | 1;
+}
+
+/* Remembers the part that was just read, and when, if it is a new one. */
+static void note_part(const k_quirc_result_t *result) {
+    uint32_t sum = 2166136261u; /* FNV-1a */
+    for (int i = 0; i < result->data.payload_len; ++i) {
+        sum = (sum ^ result->data.payload[i]) * 16777619u;
+    }
+    for (int i = 0; i < part_count; ++i) {
+        if (part_sums[i] == sum) {
+            return;
+        }
+    }
+    part_sums[part_next] = sum;
+    part_next = (part_next + 1) % PART_SUMS;
+    if (part_count < PART_SUMS) {
+        ++part_count;
+    }
+    new_part_ms = now_ms();
+}
+
+/* fast: load_fast() has prepared this frame */
+static int first_attempt(const uint8_t *frame, bool fast, bool inverted,
+                         k_quirc_result_t *result, bool *seen) {
+    if (fast) {
+        return decode_fast(inverted, result, seen);
+    }
+    build_gray(frame, inverted);
+    return decode_plane(gray_buffer, gray_width, gray_height, result, seen);
+}
+
+/* The attempts on one frame. Returns the frame as soon as the
  * planes are built from it. */
 static bool decode_one(const uint8_t *frame) {
     k_quirc_result_t *result = &decode_result;
     if (blind_frames >= BLIND_FRAMES) {
         scan_inverted = false;
     }
-    build_gray(frame, scan_inverted);
-    /* Cheap attempt first: the half-size plane as it is, which reads clean
-     * codes. Then the same plane with grid lines closed and a tile
-     * threshold, for hand-filled templates and dim light. Then a fresh
-     * half-size plane, sharpened, for codes on screens that the lens does
-     * not focus. Last, the full-resolution plane with a mean threshold.
+    /* Fast attempt first: a plane made by the PPA, which reads clean codes.
+     * Then the half-size plane with grid lines closed and a tile threshold,
+     * for hand-filled templates and dim light. Then a fresh half-size plane,
+     * sharpened, for codes on screens that the lens does not focus. Last, the
+     * full-resolution plane with a mean threshold.
      *
      * The sharpened plane gets its own attempt rather than feeding the
      * second one: closing a sharpened SeedQR template no longer removed its
@@ -868,27 +1052,33 @@ static bool decode_one(const uint8_t *frame) {
      * The frame is held until it is clear whether the last attempt runs,
      * because only then is the full-resolution plane built from it. */
     bool seen = false, seen2 = false;
-    int found = decode_plane(gray_buffer, gray_width, gray_height, result, &seen);
+    bool fast = load_fast(frame);
+    int found = first_attempt(frame, fast, scan_inverted, result, &seen);
+    if (found) {
+        note_part(result);
+    } else if (fast && new_part_ms && now_ms() - new_part_ms < PART_WAIT_MS) {
+        return_decoder_frame();
+        if (seen) {
+            seen_at_ms = now_ms();
+        }
+        return false;
+    }
     /* A quick look for a code with the opposite colours. If there is one, the
-     * other attempts and the next frames use its colours too.
-     *
-     * While normal codes are being read there is no such look, so their
-     * animation does not lose parts, and none in a frame that is due for the
-     * full-resolution attempt, so the slowest frame does not get slower. */
-    bool look = scan_inverted ? blind_frames > 0
-                              : blind_frames >= BLIND_FRAMES &&
-                                full_attempt_turn + 1 < FULL_ATTEMPT_EVERY;
+     * other attempts and the next frames use its colours too. While normal
+     * codes are being read there is no such look, so their animation does not
+     * lose parts. */
+    bool look = scan_inverted ? blind_frames > 0 : blind_frames >= BLIND_FRAMES;
     if (!found && !seen && look) {
-        build_gray(frame, !scan_inverted);
-        found = decode_plane(gray_buffer, gray_width, gray_height, result, &seen);
+        found = first_attempt(frame, fast, !scan_inverted, result, &seen);
         if (seen) {
             scan_inverted = !scan_inverted;
         }
-        if (!found) {
-            build_gray(frame, scan_inverted);
+        if (found) {
+            note_part(result);
         }
     }
     if (!found) {
+        build_gray(frame, scan_inverted);
         filter_half();
         found = decode_plane(gray_buffer, gray_width, gray_height, result, &seen2);
         seen = seen || seen2;
@@ -922,7 +1112,7 @@ static bool decode_one(const uint8_t *frame) {
         seen = seen || seen2;
     }
     if (seen || found) {
-        seen_at_ms = (uint32_t)(esp_timer_get_time() / 1000) | 1;
+        seen_at_ms = now_ms();
         blind_frames = 0;
     } else if (blind_frames < BLIND_FRAMES) {
         ++blind_frames;
