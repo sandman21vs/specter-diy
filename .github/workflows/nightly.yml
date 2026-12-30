@@ -31,6 +31,9 @@ concurrency:
 jobs:
   name:
     name: Name of the build
+    # An open pull request from the main branch itself would build every merge a
+    # second time. The jobs that need this one are skipped with it.
+    if: github.head_ref != github.event.repository.default_branch
     runs-on: ubuntu-24.04
     outputs:
       name: ${{ steps.name.outputs.name }}
@@ -39,6 +42,7 @@ jobs:
         run: echo "name=nightly-$(date -u +%Y%m%d)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
   tests:
+    if: github.head_ref != github.event.repository.default_branch
     uses: ./.github/workflows/test.yml
 
   firmware:
