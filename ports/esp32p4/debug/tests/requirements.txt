@@ -1,0 +1,5 @@
+embit
+pillow
+pyserial
+segno
+zxing-cpp

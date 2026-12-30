@@ -1,0 +1,45 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Specter board test</title>
+<style>
+  body { margin: 0; height: 100vh; overflow: hidden; background: #888 }
+  #qr { position: absolute; transform: translate(-50%, -50%); image-rendering: pixelated }
+</style>
+<img id="qr" hidden>
+<script>
+  // boardtest.py says in state.json which pictures to show, and where
+  const qr = document.getElementById("qr")
+  let state = { id: 0, ms: 250 }, images = [], turn = 0
+
+  function show() {
+    qr.hidden = !images.length
+    if (images.length) qr.src = images[turn % images.length].src
+  }
+  async function poll() {
+    try {
+      const next = await (await fetch("state.json", { cache: "no-store" })).json()
+      if (next.id !== state.id) {
+        state = next
+        turn = 0
+        images = state.images.map(src => Object.assign(new Image(), { src }))
+        // never cut by the edge of the window
+        const width = Math.min(state.width, innerWidth, innerHeight)
+        const place = (percent, size) =>
+          Math.max(width / 2, Math.min(size - width / 2, size * percent / 100)) + "px"
+        qr.style.left = place(state.x, innerWidth)
+        qr.style.top = place(state.y, innerHeight)
+        qr.style.width = width + "px"
+        qr.style.filter = `brightness(${state.dim})`
+        show()
+      }
+    } catch (e) { /* no test is running */ }
+    setTimeout(poll, 150)
+  }
+  function tick() {
+    turn++
+    show()
+    setTimeout(tick, state.ms)
+  }
+  poll()
+  tick()
+</script>
