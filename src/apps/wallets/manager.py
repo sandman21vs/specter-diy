@@ -185,6 +185,9 @@ class WalletManager(BaseApp):
         # trying to detect type:
         # probably base64-encoded PSBT
         data = stream.read(40)
+        # wallet json, the compatibility app converts it to addwallet
+        if data[:1] == b"{":
+            return None, None
         if data[:9] == b"UR:BYTES/":
             # rewind
             stream.seek(0)
