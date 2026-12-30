@@ -69,11 +69,14 @@
     .fork-alert ul { padding-left: 1.2rem; margin-bottom: 0.75rem; }
     .fork-alert li { margin-bottom: 0.3rem; }
     .fork-alert a { color: var(--accent); }
+    .fork-alert .lead { font-size: 1rem; }
     .fork-alert .official { color: var(--muted); font-size: 0.85rem; margin: 0; }
 
     .ack {
       display: flex; gap: 0.6rem; align-items: flex-start;
-      font-size: 0.875rem; color: var(--text); margin-bottom: 1rem; cursor: pointer;
+      font-size: 0.875rem; line-height: 1.5; color: var(--text); margin-bottom: 1rem; cursor: pointer;
+      border: 1px solid var(--error); border-radius: 6px; padding: 0.85rem 1rem;
+      background: rgba(248,81,73,0.08);
     }
     .ack input { margin-top: 0.2rem; accent-color: var(--error); width: 1rem; height: 1rem; flex: 0 0 auto; }
 
@@ -143,6 +146,13 @@
     .release { font-size: 0.85rem; color: var(--muted); }
     .release a { color: var(--accent); }
 
+    .edition .version { display: block; margin-top: 0.4rem; font-family: monospace; font-size: 0.8rem; color: var(--text); }
+    .install {
+      border: 1px solid var(--accent); border-radius: 6px; padding: 0.75rem 1rem;
+      margin-bottom: 1rem; font-size: 0.9rem; line-height: 1.5; color: var(--muted);
+    }
+    .install strong { color: var(--accent); overflow-wrap: anywhere; }
+
     .file-list { margin-top: 1rem; }
     .file-item {
       display: flex; justify-content: space-between; align-items: center;
@@ -206,8 +216,32 @@
 
   <header>
     <h1>Specter-DIY ESP32-P4 Flasher</h1>
-    <p>Experimental builds of an unofficial port, flashed from the browser</p>
+    <p>A hobby port, still in development. Not for real funds.</p>
   </header>
+
+  <div class="fork-alert" role="alert">
+    <div class="inner">
+      <h2>⚠ Hobby project in development, not a finished product</h2>
+      <p class="lead">
+        <strong>Do not use it with real funds.</strong> If you do, you can lose them, and I take
+        no responsibility for any loss of funds.
+      </p>
+      <ul>
+        <li>I develop this in my free time. It has bugs, it changes often, and it has never been audited.</li>
+        <li>Use it with testnet and throwaway keys only, never with a real recovery phrase.</li>
+        <li>Secure boot and flash encryption are not enabled: anyone with physical access to the board can read or replace what is on it.</li>
+        <li>Flashing <strong>wipes everything stored on the device</strong>.</li>
+        <li>No warranty and no support.</li>
+      </ul>
+      <p class="official">
+        This is <a href="https://github.com/sandman21vs/specter-diy/tree/esp32-p4-port" target="_blank" rel="noopener">an unofficial fork</a>
+        that runs Specter-DIY on the Waveshare ESP32-P4 4.3" board. The Specter-DIY maintainers have
+        not reviewed or endorsed it, so report problems here and not to them. Want the real thing?
+        Use the <a href="https://github.com/cryptoadvance/specter-diy" target="_blank" rel="noopener">official Specter-DIY</a>
+        on its supported hardware.
+      </p>
+    </div>
+  </div>
 
   <!-- New tabs, so that a flash in progress is not interrupted -->
   <nav class="guide" aria-label="User guide">
@@ -234,34 +268,12 @@
     Please use <strong>Google Chrome</strong>, <strong>Microsoft Edge</strong> or <strong>Brave</strong> on a desktop computer.
   </div>
 
-  <div class="fork-alert" role="alert">
-    <div class="inner">
-      <h2>⚠ Unofficial port, not official Specter-DIY</h2>
-      <p>
-        This flasher writes firmware from
-        <a href="https://github.com/sandman21vs/specter-diy/tree/esp32-p4-port" target="_blank" rel="noopener">sandman21vs/specter-diy</a>,
-        an unofficial fork that runs Specter-DIY on the <strong>Waveshare ESP32-P4 4.3" board</strong>.
-      </p>
-      <ul>
-        <li><strong>Do not use it with real seeds or real funds.</strong> Testnet and throwaway keys only.</li>
-        <li>Not reviewed or endorsed by the Specter-DIY maintainers, never audited, and tested on one board.</li>
-        <li>Secure boot and flash encryption are not enabled: anyone with physical access to the board can read or replace what is on it.</li>
-        <li>Flashing <strong>wipes everything stored on the device</strong>. Builds are development snapshots and may misbehave.</li>
-        <li>No warranty and no support. Report problems to this fork, not to upstream Specter-DIY.</li>
-      </ul>
-      <p class="official">
-        Want the real thing? Use the
-        <a href="https://github.com/cryptoadvance/specter-diy" target="_blank" rel="noopener">official Specter-DIY</a>
-        on its supported hardware.
-      </p>
-    </div>
-  </div>
-
   <div class="card">
     <div class="card-title">How to flash</div>
     <ol class="steps">
       <li>Plug the board into its <strong>UART</strong> USB-C port with a data cable.</li>
       <li>Pick the version below. The chip revision is detected when you connect; you can also pick it by hand.</li>
+      <li>Check the version to be installed and tick the box about real funds.</li>
       <li>Click <strong>Connect</strong>, choose the board's serial port, then <strong>Flash</strong>.</li>
       <li>The board reboots and shows the Specter screen. If Connect fails, hold <strong>BOOT</strong>, tap <strong>RST</strong>, release <strong>BOOT</strong> and try again.</li>
     </ol>
@@ -281,14 +293,17 @@
         <button class="edition active" id="edCurrent" onclick="setEdition('current')">
           <strong>Current version</strong>
           The latest release, with the classic Specter interface.
+          <span class="version" id="edCurrentVersion"></span>
         </button>
         <button class="edition" id="edTest" onclick="setEdition('test')" disabled>
           <strong>Interface test</strong>
           <span id="edTestText">Checking whether a test build is published…</span>
+          <span class="version" id="edTestVersion"></span>
         </button>
         <button class="edition" id="edNightly" onclick="setEdition('nightly')" disabled>
           <strong>Nightly</strong>
           <span id="edNightlyText">Checking whether a nightly build is published…</span>
+          <span class="version" id="edNightlyVersion"></span>
         </button>
       </div>
       <div class="test-note" id="testNote" style="display:none">
@@ -344,10 +359,12 @@
 
   <div class="card">
     <div class="card-title">Flash</div>
+    <div class="install" id="installInfo" role="status">Loading release information…</div>
     <label class="ack" for="ackBox">
       <input type="checkbox" id="ackBox" onchange="updateFlashEnabled()">
-      <span>I understand this is an unofficial, experimental build that has not been
-        reviewed or audited, and I will not use it with real seeds or real funds.</span>
+      <span>I understand that this is a hobby project in development, not a finished
+        product. <strong>I will not use it with real funds</strong>, and I accept that the
+        developer is not responsible for any loss of funds.</span>
     </label>
     <div class="actions">
       <button class="btn btn-connect" id="connectBtn" onclick="toggleConnect()">🔌 Connect</button>
@@ -360,7 +377,7 @@
     <div class="guide guide-done" id="guideDone" role="status">
       <div class="guide-top">
         <div class="guide-text">
-          <strong>Installed! What now?</strong>
+          <strong><span id="doneVersion">Installed</span>! What now?</strong>
           Choose a PIN on the board, then create a test key.
         </div>
         <a class="btn-guide" href="./docs/first-start/" target="_blank" rel="noopener">📖 Next steps</a>
@@ -452,6 +469,7 @@ let currentMode = 'release';
 let transport   = null;
 let esploader   = null;
 let customFiles = null; // [{name, offset, data:Uint8Array}]
+let customName  = '';
 let chipRev     = null; // major * 100 + minor, read on connect
 
 // Flashing needs a connected device and the experimental-build acknowledgement.
@@ -501,6 +519,7 @@ window.setMode = function (m) {
   document.getElementById('tabCustom').classList.toggle('active', m === 'custom');
   document.getElementById('releasePanel').style.display = m === 'release' ? '' : 'none';
   document.getElementById('customPanel').style.display  = m === 'custom'  ? '' : 'none';
+  renderInstall();
 };
 
 function fmtRev(rev) {
@@ -551,6 +570,36 @@ async function loadProfile(ed, key) {
   } catch { return null; }
 }
 
+// Name of the published version. Both chip families normally come from the same
+// release; when they do not, it depends on the chip until that is known.
+function versionOf(ed, key = null) {
+  const metas = (key ? [key] : Object.keys(PROFILES))
+    .map(k => releases[ed][k]).filter(rel => rel && rel.meta).map(rel => rel.meta);
+  const names = [...new Set(metas.map(m => m.tag.replace(/^esp32p4-/, '')))];
+  return { name: names.join(' or '), date: names.length === 1 ? (metas[0].published || '').slice(0, 10) : '' };
+}
+
+// What a click on Flash will install, shown right above the button.
+function installName() {
+  if (currentMode === 'custom') return customFiles ? customName : '';
+  return versionOf(edition, activeProfile()).name;
+}
+
+function renderInstall() {
+  const box  = document.getElementById('installInfo');
+  const name = installName();
+  if (!name) {
+    box.textContent = currentMode === 'custom'
+      ? 'No ZIP loaded yet.' : 'No version selected that can be installed on this chip.';
+    return;
+  }
+  const strong = document.createElement('strong');
+  strong.textContent = name;
+  const date = currentMode === 'custom' ? '' : versionOf(edition, activeProfile()).date;
+  const kind = currentMode === 'custom' ? 'custom ZIP' : EDITIONS[edition].name;
+  box.replaceChildren('Version to be installed: ', strong, ` (${kind}${date ? ', ' + date : ''})`);
+}
+
 function setStatus(text, cls = '') {
   const el = document.getElementById('revStatus');
   el.className = 'rev-status' + (cls ? ' ' + cls : '');
@@ -558,6 +607,7 @@ function setStatus(text, cls = '') {
 }
 
 function renderRelease() {
+  renderInstall();
   document.getElementById('edCurrent').classList.toggle('active', edition === 'current');
   document.getElementById('edTest').classList.toggle('active', edition === 'test');
   document.getElementById('testNote').style.display = edition === 'test' ? '' : 'none';
@@ -638,6 +688,9 @@ async function loadReleases() {
   document.getElementById('edNightlyText').textContent = nightly
     ? 'The newest code, built automatically and not tested on a board.'
     : 'No nightly build is published right now.';
+  for (const [id, ed] of [['edCurrentVersion', 'current'], ['edTestVersion', 'test'], ['edNightlyVersion', 'nightly']]) {
+    document.getElementById(id).textContent = versionOf(ed).name;
+  }
   renderRelease();
 }
 loadReleases();
@@ -661,6 +714,7 @@ window.handleZipSelect = async function (file) {
   document.getElementById('zipName').textContent = '📦 ' + file.name;
   document.getElementById('zipInput').value      = '';
   customFiles = null;
+  customName  = file.name;
 
   try {
     const zip = await JSZip.loadAsync(file);
@@ -692,6 +746,7 @@ window.handleZipSelect = async function (file) {
   } catch (e) {
     log('Error reading zip: ' + e.message, 'l-err');
   }
+  renderInstall();
 };
 
 // ── Connect / Disconnect ─────────────────────────────────────────────────────
@@ -775,6 +830,8 @@ window.startFlash = async function () {
   document.getElementById('guideDone').style.display = 'none';
   clearProgress();
 
+  // Read now, the buttons above still work while it is flashing.
+  const version = installName();
   try {
     let fileArray;
     let fileNames;
@@ -809,7 +866,7 @@ window.startFlash = async function () {
 
     fileArray.forEach((f, i) => checkChipRev(fileNames[i], f.data));
 
-    log(`Flashing ${fileArray.length} file(s)…`);
+    log(`Flashing ${version || 'the firmware'}, ${fileArray.length} file(s)…`);
     setProgress(0, 'Preparing…');
 
     await esploader.writeFlash({
@@ -830,6 +887,7 @@ window.startFlash = async function () {
     log('Flash complete. Resetting device…', 'l-ok');
     await esploader.after('hard_reset');
     log('Device reset. Flash successful! ✓', 'l-ok');
+    document.getElementById('doneVersion').textContent = version ? `Installed ${version}` : 'Installed';
     document.getElementById('guideDone').style.display = 'block';
 
   } catch (e) {

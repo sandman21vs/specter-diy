@@ -18,8 +18,9 @@
       to compare. It is offered only while a test is running.
     - **Nightly**: the newest code, built automatically every night. Nobody has
       tried it on a board, so expect problems. Testnet only.
-4. Tick the acknowledgement, click **Connect** and choose the serial port. The
-   page reads the chip revision and picks the right build.
+4. Check the version to be installed, tick the acknowledgement, click
+   **Connect** and choose the serial port. The page reads the chip revision and
+   picks the right build.
 5. Click **Flash**. It takes a few minutes.
 6. The board restarts and asks you to [choose a PIN](first-start.md).
 
