@@ -1,12 +1,18 @@
 name: Nightly
 
-# Builds the main branch every night and offers it as "Nightly" in the web
-# flasher. Nights without new commits are skipped. GitHub only runs schedules
-# from the default branch, and turns them off after 60 days without activity.
+# Builds the main branch every time something is merged into it, and offers the
+# result as "Nightly" in the web flasher. Changes that do not reach the firmware
+# are skipped.
 
 on:
-  schedule:
-    - cron: "23 2 * * *"
+  push:
+    branches: [esp32-p4-port]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "ports/esp32p4/docs-site/**"
+      - "ports/esp32p4/flasher/**"
+      - ".github/ISSUE_TEMPLATE/**"
   workflow_dispatch:
   # only builds, to check changes to the nightly itself
   pull_request:
@@ -18,40 +24,26 @@ permissions:
   contents: read
 
 concurrency:
+  # when several changes come in a row, only the newest one is worth building
   group: nightly-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  check:
-    name: Anything new?
+  name:
+    name: Name of the build
     runs-on: ubuntu-24.04
     outputs:
-      build: ${{ steps.check.outputs.build }}
-      name: ${{ steps.check.outputs.name }}
+      name: ${{ steps.name.outputs.name }}
     steps:
-      - uses: actions/checkout@v4
-      - id: check
-        run: |
-          echo "name=nightly-$(date -u +%Y%m%d)-$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
-          last=""
-          if git fetch -q --depth 1 origin gh-pages; then
-            last="$(git show FETCH_HEAD:firmware/nightly/wave_43/release.json 2>/dev/null | jq -r '.commit // ""' || true)"
-          fi
-          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$last" = "$(git rev-parse HEAD)" ]; then
-            echo "Nothing new since the last nightly" >> "$GITHUB_STEP_SUMMARY"
-            echo "build=no" >> "$GITHUB_OUTPUT"
-          else
-            echo "build=yes" >> "$GITHUB_OUTPUT"
-          fi
+      - id: name
+        run: echo "name=nightly-$(date -u +%Y%m%d)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
   tests:
-    needs: check
-    if: needs.check.outputs.build == 'yes'
     uses: ./.github/workflows/test.yml
 
   firmware:
     name: Firmware (chip ${{ matrix.chip }})
-    needs: check
-    if: needs.check.outputs.build == 'yes'
+    needs: name
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -74,7 +66,7 @@ jobs:
       - name: Build and package
         env:
           P4_REV3: ${{ matrix.rev3 }}
-        run: ports/esp32p4/tools/build.sh package "${{ needs.check.outputs.name }}"
+        run: ports/esp32p4/tools/build.sh package "${{ needs.name.outputs.name }}"
       - uses: actions/upload-artifact@v4
         with:
           name: nightly-${{ matrix.chip }}
@@ -84,7 +76,7 @@ jobs:
 
   publish:
     name: Publish to the web flasher
-    needs: [check, tests, firmware]
+    needs: [name, tests, firmware]
     if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-24.04
     # the only job that can write, and it does not run any of the build
@@ -101,6 +93,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ports/esp32p4/tools/publish-nightly.sh nightly "${{ needs.check.outputs.name }}"
+          ports/esp32p4/tools/publish-nightly.sh nightly "${{ needs.name.outputs.name }}"
           # a push made with the token of a workflow does not rebuild the site
           gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
