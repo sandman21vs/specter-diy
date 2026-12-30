@@ -46,7 +46,7 @@ Every item below was tested on the board.
 | Hardware random number generator | working |
 | ESP32-C6 radio | held in reset (airgapped by design) |
 | Secure boot / flash encryption / secure wipe | **not implemented** |
-| MicroPython console on the UART port | **still open**, [has to be disabled](./ports/esp32p4/README.md#antes-de-usar-com-fundos-reais) before any use with real funds |
+| MicroPython console on the UART port | off in the packaged builds, open in [development builds](#serial-console-optional). Releases up to v0.1.0-alpha.12 still have it |
 
 ## What you need
 
@@ -571,6 +571,15 @@ build again.
 | `setup.sh` stops during the ESP-IDF install | Run it again; it resumes where it stopped |
 
 ### Serial console (optional)
+
+Only development builds have it, the ones `build.sh` makes by default. The zips
+of the releases and the web flasher come from `build.sh package`, which leaves
+the console out. To try such a build from source, use `P4_RELEASE=1`:
+
+```bash
+P4_RELEASE=1 ports/esp32p4/tools/build.sh
+P4_RELEASE=1 ports/esp32p4/tools/build.sh flash
+```
 
 For the MicroPython REPL and the on-board hardware tests:
 
