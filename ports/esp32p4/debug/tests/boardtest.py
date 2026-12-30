@@ -455,9 +455,13 @@ def main():
     page.add_argument("--x", type=float, default=50, help="center, %% of the width (50)")
     page.add_argument("--y", type=float, default=50, help="center, %% of the height (50)")
     page.add_argument("--width", type=int, default=600, help="size in pixels (600)")
-    page.add_argument("--dim", type=float, default=0.4,
-                      help="brightness, 1 is white; less if it is washed out (0.4)")
+    page.add_argument("--dim", type=float,
+                      help="brightness, 1 is white; less if it is washed out "
+                           "(0.4, or 0.9 with --inverted)")
     options = parser.parse_args()
+    if options.dim is None:
+        # the light parts of an inverted code must not be darker than the page
+        options.dim = 0.9 if options.inverted else 0.4
     options.out.mkdir(parents=True, exist_ok=True)
 
     tester = None

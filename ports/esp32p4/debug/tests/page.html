@@ -22,9 +22,13 @@
         state = next
         turn = 0
         images = state.images.map(src => Object.assign(new Image(), { src }))
-        qr.style.left = state.x + "%"
-        qr.style.top = state.y + "%"
-        qr.style.width = state.width + "px"
+        // never cut by the edge of the window
+        const width = Math.min(state.width, innerWidth, innerHeight)
+        const place = (percent, size) =>
+          Math.max(width / 2, Math.min(size - width / 2, size * percent / 100)) + "px"
+        qr.style.left = place(state.x, innerWidth)
+        qr.style.top = place(state.y, innerHeight)
+        qr.style.width = width + "px"
         qr.style.filter = `brightness(${state.dim})`
         show()
       }
