@@ -1,0 +1,9 @@
+# Only with P4_RELEASE=1, the build for users.
+
+# No log output on the UART port or on USB Serial/JTAG.
+CONFIG_ESP_CONSOLE_NONE=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+
+# After a crash, restart without printing the registers and the stack: they may
+# hold parts of a key.
+CONFIG_ESP_SYSTEM_PANIC_SILENT_REBOOT=y

@@ -1,0 +1,77 @@
+esp32: Let a board be built without any console.
+
+A board that sets MICROPY_HW_NO_REPL has no port to type on, so a REPL after
+the end of main.py would only leave the device hanging: restart instead. It
+also keeps the REPL out of the firmware.
+
+panichandler: build with CONFIG_ESP_SYSTEM_PANIC_SILENT_REBOOT.
+
+shared/tinyusb: build with MICROPY_HW_USB_CDC (0) and no other built-in class,
+for a board that only uses machine.USBDevice.
+diff --git a/ports/esp32/main.c b/ports/esp32/main.c
+index 510ad6b7a..34e9aa39f 100644
+--- a/ports/esp32/main.c
++++ b/ports/esp32/main.c
+@@ -171,6 +171,12 @@ soft_reset:
+         }
+     }
+ 
++    #if MICROPY_HW_NO_REPL
++    // The app ended and there is no console to fall back to. Wait a moment, so
++    // that an app that fails at start does not restart in a tight loop.
++    vTaskDelay(pdMS_TO_TICKS(3000));
++    esp_restart();
++    #else
+     for (;;) {
+         if (pyexec_mode_kind == PYEXEC_MODE_RAW_REPL) {
+             vprintf_like_t vprintf_log = esp_log_set_vprintf(vprintf_null);
+@@ -184,6 +190,7 @@ soft_reset:
+             }
+         }
+     }
++    #endif
+ 
+ soft_reset_exit:
+ 
+diff --git a/ports/esp32/panichandler.c b/ports/esp32/panichandler.c
+index 5211286f8..6d57eeffc 100644
+--- a/ports/esp32/panichandler.c
++++ b/ports/esp32/panichandler.c
+@@ -57,6 +57,8 @@ void MICROPY_WRAP_PANICHANDLER_FUN(__wrap_esp_panic_handler)(void *info) {
+     esp_panic_handler_feed_wdts();
+     #endif
+ 
++    // panic_print_str() does not exist if the board restarts silently.
++    #if !CONFIG_ESP_SYSTEM_PANIC_SILENT_REBOOT
+     const static char *msg = MICROPY_WRAP_PANICHANDLER_STR(
+         "\r\n"
+         "A fatal error occurred. The crash dump printed below may be used to help\r\n"
+@@ -72,6 +74,7 @@ void MICROPY_WRAP_PANICHANDLER_FUN(__wrap_esp_panic_handler)(void *info) {
+         "\r\n"
+         );
+     panic_print_str(msg);
++    #endif
+ 
+     __real_esp_panic_handler(info);
+ }
+diff --git a/shared/tinyusb/tusb_config.h b/shared/tinyusb/tusb_config.h
+index 5432b9ca2..6ba2807b9 100644
+--- a/shared/tinyusb/tusb_config.h
++++ b/shared/tinyusb/tusb_config.h
+@@ -155,6 +155,8 @@ enum _USBD_STR {
+ #define MICROPY_HW_USB_DESC_STR_MAX (40)
+ #endif
+ 
++// Without any of these classes the enum would be empty, which C does not allow.
++#if CFG_TUD_CDC || CFG_TUD_MSC || CFG_TUD_NCM
+ enum _USBD_ITF {
+     #if CFG_TUD_CDC
+     USBD_ITF_CDC,
+@@ -168,6 +170,7 @@ enum _USBD_ITF {
+     USBD_ITF_NCM_DATA,
+     #endif
+ };
++#endif
+ 
+ enum _USBD_EP {
+     USBD_EP_BASE = 0x80,
