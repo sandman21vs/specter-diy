@@ -53,6 +53,7 @@ class NewMnemonicScreen(MnemonicScreen):
         fixer,
         title="Your recovery phrase:",
         note="Write it down and never show it to anybody.",
+        sources=(),
     ):
         self.fixer = fixer
         self.wordlist = wordlist
@@ -100,7 +101,10 @@ class NewMnemonicScreen(MnemonicScreen):
         self.kb.align_to(self.table, lv.ALIGN.OUT_BOTTOM_MID, 0, 5)
         self.kb.set_hidden(True)
 
-        self.instruction = add_label("Hint: click on any word above to edit it.", scr=self, style="hint")
+        hint = "Hint: click on any word above to edit it."
+        if sources:
+            hint += "\n\nRandomness from: " + ", ".join(sources)
+        self.instruction = add_label(hint, scr=self, style="hint")
         self.instruction.align_to(self.kb, lv.ALIGN.OUT_BOTTOM_MID, 0, 15)
 
 

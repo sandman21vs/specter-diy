@@ -6,6 +6,8 @@ import sys
 from errors import BaseError
 
 entropy_pool = b"7" * 64
+# set by the GUI when a touch was mixed into the pool
+touched = False
 
 if sys.platform == "esp32":
     # os.urandom() exists here too, but the main entropy source of the chip is

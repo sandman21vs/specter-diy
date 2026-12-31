@@ -21,11 +21,11 @@ class SpecterGUI(AsyncGUI):
         await self.load_screen(scr)
         return await scr.result()
 
-    async def new_mnemonic(self, generator, wordlist, fix):
+    async def new_mnemonic(self, generator, wordlist, fix, sources=()):
         """
         Generates a new mnemonic and shows it on the screen
         """
-        scr = NewMnemonicScreen(generator, wordlist, fix)
+        scr = NewMnemonicScreen(generator, wordlist, fix, sources=sources)
         await self.load_screen(scr)
         return await scr.result()
 
