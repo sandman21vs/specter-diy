@@ -273,6 +273,13 @@ securely. We use multiple sources of entropy:
   refuses to create a key otherwise.
 - **Touchscreen.** Every touch contributes the position and the moment of
   the touch (in microcontroller ticks at 180 MHz).
+- **Camera** (ESP32-P4 only). The sensor noise of three frames, even with
+  the lens covered.
+- **Smartcard.** Two answers of its own generator, if the keys are kept on
+  one.
+
+The screen with a new recovery phrase lists the sources that were used. The
+microcontroller is read last, and a key is never created without it.
 
 All entropy is hashed together (SHA-512 based entropy pool) and converted
 to your recovery phrase. The resulting entropy is always at least as good
