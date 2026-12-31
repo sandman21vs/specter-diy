@@ -15,10 +15,14 @@ again next time.
 
 ## Generate new key
 
-1. Tap **Generate new key**. For 24 words, turn on **Use 24 words**.
-2. Write the words down on paper, in order. They are the only way to get the
+1. Tap **Generate new key**. The camera opens: point it at something with many
+   details and take the picture. It adds randomness to the key and is not saved.
+   If the picture is too dark or plain, the device asks for another one.
+2. For 24 words, turn on **Use 24 words**. The line **Randomness** shows what was
+   used for these words.
+3. Write the words down on paper, in order. They are the only way to get the
    key back if the device is lost or wiped.
-3. Tap **Done**.
+4. Tap **Done**.
 
 You can tap a word to change it, for example to use words you drew yourself.
 The last word is a checksum and is corrected for you.
@@ -26,6 +30,11 @@ The last word is a checksum and is corrected for you.
 !!! danger
     Never type a recovery phrase into a computer or a phone, never photograph
     it, and never use one you saw on a screenshot, including the ones here.
+
+!!! warning "Made with v0.1.0-alpha.12 or earlier?"
+    Those versions used weaker randomness. Do not keep real funds on a phrase
+    they generated. An update does not repair it: create a new one and move the
+    funds. Phrases you imported from elsewhere are not affected.
 
 ## Enter recovery phrase
 
