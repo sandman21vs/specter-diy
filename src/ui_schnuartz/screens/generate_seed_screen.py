@@ -1,9 +1,11 @@
-"""Generate seed screen: name input, fingerprint preview, create button."""
+"""Generate seed screen: name input, create button.
+
+The draft shows a fingerprint here. The key does not exist yet at this point:
+the firmware first collects randomness, for example with a photo.
+"""
 import lvgl as lv
 from ..basic.templates.specter_gui_base import t as _tr
 import urandom
-from binascii import hexlify
-from helpers import gen_mnemonic
 from ..basic.widgets.inputs import style_textarea
 from ..basic.ui_consts import (
     theme_color, theme_font, FONT_TITLE_THEME, FONT_TEXT_THEME, FONT_SMALL_THEME, FONT_CAPTION_THEME,
@@ -13,7 +15,6 @@ from ..basic.ui_consts import (
 )
 from ..basic.symbol_lib import BTC_ICONS
 from ..basic.utils.keyboard_manager import Layout
-from ui.bridge import live
 
 
 class GenerateSeedScreen(lv.obj):
@@ -67,32 +68,6 @@ class GenerateSeedScreen(lv.obj):
         kb_bind = lambda e: gui.keyboard_manager.bind(self.name_ta, Layout.FULL)
         self.name_ta.add_event_cb(kb_bind, lv.EVENT.CLICKED, None)
 
-        # The firmware shows this phrase next. There the user can still change
-        # it, for example ask for more words.
-        self.generated_mnemonic = gen_mnemonic(12)
-        self.generated_fp = hexlify(
-            live.fingerprint(self.generated_mnemonic)).decode()
-
-        fp_card = lv.obj(self)
-        fp_card.set_size(lv.pct(100), 70)
-        fp_card.set_style_bg_color(theme_color(BG_CARD_HEX), 0)
-        fp_card.set_style_bg_opa(lv.OPA.COVER, 0)
-        fp_card.set_style_radius(8, 0)
-        fp_card.set_style_border_width(0, 0)
-        fp_card.set_style_pad_all(PAD_MD, 0)
-
-        fp_title = lv.label(fp_card)
-        fp_title.set_text(_tr("SCHN_FINGERPRINT"))
-        fp_title.set_style_text_font(theme_font(FONT_CAPTION_THEME), 0)
-        fp_title.set_style_text_color(theme_color(GREY_LIGHT_HEX), 0)
-        fp_title.align(lv.ALIGN.TOP_LEFT, 0, 0)
-
-        fp_val = lv.label(fp_card)
-        fp_val.set_text(self.generated_fp)
-        fp_val.set_style_text_font(theme_font(FONT_TEXT_THEME), 0)
-        fp_val.set_style_text_color(theme_color(CYAN_HEX), 0)
-        fp_val.align(lv.ALIGN.BOTTOM_LEFT, 0, 0)
-
         # Info text
         info = lv.label(self)
         info.set_text(_tr("SCHN_NEW_KEY_WARNING"))
@@ -122,5 +97,5 @@ class GenerateSeedScreen(lv.obj):
         if e.get_code() != lv.EVENT.CLICKED:
             return
         name = self.name_ta.get_text()
-        # the firmware shows the words before it uses the key
-        self.gui.dispatch("create_seed", label=name, mnemonic=self.generated_mnemonic)
+        # the firmware makes the key and shows the words
+        self.gui.dispatch("create_seed", label=name)

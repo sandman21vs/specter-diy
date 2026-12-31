@@ -303,16 +303,7 @@ class Specter:
 
         # process the menu button:
         if menuitem == 0:
-            # A picture is required if there is a camera that delivers one
-            if entropy.open_camera():
-                if not await self.gui.entropy_photo(entropy):
-                    entropy.close_camera()
-                    return
-            self.gui.show_loader(title="Collecting randomness...")
-            sources = entropy.collect(self.keystore)
-            mnemonic = await self.gui.new_mnemonic(
-                gen_mnemonic, bip39.WORDLIST, fix_mnemonic, sources
-            )
+            mnemonic = await self.new_mnemonic()
             if mnemonic is not None:
                 # load keys using mnemonic and empty password
                 return self.set_mnemonic(mnemonic, "")
@@ -354,6 +345,22 @@ class Specter:
         if host == 255:
             return
         return await self.import_mnemonic_from(host)
+
+    async def new_mnemonic(self):
+        """
+        Collects randomness and shows a new recovery phrase. Every interface
+        has to create keys with this. Returns None if the user goes back.
+        """
+        # A picture is required if there is a camera that delivers one
+        if entropy.open_camera():
+            if not await self.gui.entropy_photo(entropy):
+                entropy.close_camera()
+                return None
+        self.gui.show_loader(title="Collecting randomness...")
+        sources = entropy.collect(self.keystore)
+        return await self.gui.new_mnemonic(
+            gen_mnemonic, bip39.WORDLIST, fix_mnemonic, sources
+        )
 
     async def import_mnemonic_from(self, host):
         stream = await host.get_data()

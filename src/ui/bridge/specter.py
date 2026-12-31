@@ -5,8 +5,9 @@ import os
 import platform
 from embit import bip39
 from embit.liquid.networks import NETWORKS
+from apps.wallets.manager import ADDRESS_SEARCH_STEP
 from gui.screens import Alert, InputScreen, Menu, Prompt
-from helpers import fix_mnemonic, gen_mnemonic
+from helpers import fix_mnemonic
 from hosts import HostError
 from platform import reboot
 import ui
@@ -262,12 +263,50 @@ def make_specter(base, draft, skin):
             if len(seeds) < 2:
                 return
             try:
+                owner = self.find_address_owner(stream)
+                if owner is not None:
+                    self.use_seed(owner)
+                    return
+                stream.seek(0)
                 found = live.find_signers(stream, [s.raw_fingerprint for s in seeds])
             finally:
                 stream.seek(0)
             if not found or seeds.index(self.loaded) in found:
                 return
             self.use_seed(seeds[min(found)])
+
+        def find_address_owner(self, stream):
+            """
+            The loaded key that has this address, None if there is none or if
+            the data is something else. An address does not name its key, and
+            the wallets app only looks through the wallets of the active one.
+            """
+            app = self.wallets_app
+            text = stream.read(300)
+            try:
+                text = text.decode().strip()
+            except Exception:
+                return None
+            if text[:8].lower() == "bitcoin:":
+                text = text[8:]
+            address = text.split("?")[0]
+            if not app.is_address(address.encode()):
+                return None
+            address = app.normalize_address(address)
+            target = app.decode_address(address)
+            if not app.is_current_network(address, target):
+                return None
+            self.gui.show_loader(title="Looking for the address...")
+            seeds = [self.loaded] + [
+                s for s in self.state.loaded_seeds if s is not self.loaded]
+            for seed in seeds:
+                wallets = [self.defaults[seed]] if seed in self.defaults else []
+                wallets += [w.real for w in self.state.registered_wallets
+                            if not w.default and w.seed is seed]
+                for wallet in wallets:
+                    if live.has_address(wallet, target, ADDRESS_SEARCH_STEP):
+                        return seed
+            return None
 
         async def host_exception_handler(self, e):
             at_home = self.gui.scr is self.gui.home
@@ -304,7 +343,7 @@ def make_specter(base, draft, skin):
             self.use_seed(seed)
 
         async def do_create_seed(self, label=None, **kwargs):
-            mnemonic = await self.gui.new_mnemonic(gen_mnemonic, bip39.WORDLIST, fix_mnemonic)
+            mnemonic = await self.new_mnemonic()
             if mnemonic is None:
                 return
             self.keystore.set_mnemonic(mnemonic, "")

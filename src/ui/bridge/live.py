@@ -61,6 +61,19 @@ def wallet_facts(wallet):
     }
 
 
+def has_address(wallet, target, count):
+    """Checks the first addresses of every branch for this script"""
+    if wallet.get_descriptor(0)[0].script_pubkey().script_type() != target.script_type():
+        return False
+    if not wallet.descriptor.is_wildcard:
+        count = 1
+    for branch in range(wallet.descriptor.num_branches):
+        for index in range(count):
+            if wallet.script_pubkey((branch, index))[0] == target:
+                return True
+    return False
+
+
 def find_signers(stream, fingerprints, chunk=512):
     """
     Returns the indexes of the fingerprints that are mentioned in the data.

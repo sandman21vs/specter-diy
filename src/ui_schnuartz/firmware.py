@@ -182,24 +182,6 @@ def specter_class(base):
 
         # ------------------------------------------------------------- keys
 
-        async def do_create_seed(self, label=None, mnemonic=None, **kwargs):
-            """Starts with the phrase whose fingerprint was already shown"""
-            from embit import bip39
-            from helpers import fix_mnemonic, gen_mnemonic
-
-            first = [mnemonic]
-
-            def generator(num_words):
-                if first and first[0] and len(first[0].split()) == num_words:
-                    return first.pop()
-                return gen_mnemonic(num_words)
-
-            words = await self.gui.new_mnemonic(generator, bip39.WORDLIST, fix_mnemonic)
-            if words is None:
-                return
-            self.keystore.set_mnemonic(words, "")
-            self.add_seed(words, label, backed_up=False)
-
         async def do_use_words(self, mnemonic, label=None, **kwargs):
             """Phrase from the keyboard screen of the draft"""
             self.gui.show_loader(title="Generating keys...")

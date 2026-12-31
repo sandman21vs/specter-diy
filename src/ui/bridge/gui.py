@@ -8,6 +8,7 @@ import ui
 from gui.components.battery import Battery
 from gui.components.modal import Modal
 from gui.core import update
+from gui.decorators import feed_touch
 
 
 class Home:
@@ -117,6 +118,19 @@ def make_gui(base, skin, make_home):
         def start(self, *args, **kwargs):
             super().start(*args, **kwargs)
             skin.apply()
+            # The widgets of the drafts do not mix touches into the randomness
+            # of new keys like the ones of the firmware do. Doing it here covers
+            # all of them.
+            # LVGL only gives the input devices after a known one, and puts a new
+            # one first in the list.
+            first = lv.indev_create()
+            indev = first.get_next()
+            while indev is not None:
+                # there is no PRESSING event on this level
+                for code in (lv.EVENT.PRESSED, lv.EVENT.RELEASED):
+                    indev.add_event_cb(lambda event: feed_touch(), code, None)
+                indev = indev.get_next()
+            first.delete()
 
         async def update_loop(self, dt):
             """

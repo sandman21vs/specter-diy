@@ -1,5 +1,6 @@
 """Imported wallets have to show up in the lists of the draft interfaces"""
 from binascii import hexlify
+from io import BytesIO
 from unittest import TestCase
 
 from embit import bip32, bip39
@@ -126,3 +127,80 @@ class WatchOnlyTest(TestCase):
             state.loaded_seeds.append(draft.Seed(
                 "B", MNEMONICS["B"], Keystore("B").fingerprint))
             self.assertFalse(state.is_watch_only(wallet))
+
+
+class AddressOwnerTest(TestCase):
+    """An address belongs to the key that has it, not to the active one"""
+
+    def setUp(self):
+        from apps.wallets.manager import WalletManager
+        from ui.bridge.specter import make_specter
+
+        class Base:
+            def __init__(self):
+                pass
+
+        class Gui:
+            def show_loader(self, *args, **kwargs):
+                pass
+
+        class App(WalletManager):
+            network = "test"
+
+            def __init__(self):
+                pass
+
+        self.state = WatchOnlyTest.make_state(self, marco)
+        # the first key imported the wallet of the second one there
+        self.imported = [w for w in self.state.registered_wallets if w.label == "of B"]
+        self.state.registered_wallets[:] = []
+        class Specter(make_specter(Base, None, None)):
+            def __init__(self):
+                pass
+
+        self.specter = Specter()
+        self.specter.gui = Gui()
+        self.specter.state = self.state
+        self.specter.apps = []
+        self.a, self.b = self.state.loaded_seeds
+        self.specter.loaded = self.a
+        self.wallets = {}
+        for seed in (self.a, self.b):
+            self.wallets[seed.label] = Wallet.parse("w&wpkh(%s)" % key(seed.label))
+        self.specter.defaults = {self.a: self.wallets["A"], self.b: self.wallets["B"]}
+
+        class Holder:
+            manager = App()
+
+        Holder.manager.wallets = []
+        self.specter.apps = [Holder()]
+
+    def owner(self, text):
+        return self.specter.find_address_owner(BytesIO(text.encode()))
+
+    def address(self, name, index=0, branch=0, network="test"):
+        return self.wallets[name].get_address(index, network, branch)[0]
+
+    def test_owner(self):
+        self.assertTrue(self.owner(self.address("A")) is self.a)
+        self.assertTrue(self.owner(self.address("B")) is self.b)
+        self.assertTrue(self.owner(self.address("B", 7, 1)) is self.b)
+        self.assertTrue(self.owner(self.address("B", 99)) is self.b)
+
+    def test_imported_wallet(self):
+        self.state.registered_wallets[:] = self.imported
+        self.assertTrue(self.owner(self.address("B")) is self.a)
+
+    def test_forms(self):
+        address = self.address("B", 3)
+        for text in ("bitcoin:%s", "%s?index=3", "bitcoin:%s?amount=0.1", "%s\n"):
+            self.assertTrue(self.owner(text % address) is self.b)
+        self.assertTrue(self.owner(address.upper()) is self.b)
+        self.assertTrue(self.owner("BITCOIN:" + address.upper()) is self.b)
+
+    def test_nobody(self):
+        self.assertTrue(self.owner(self.address("B", 100)) is None)
+        self.assertTrue(self.owner(self.address("B", network="main")) is None)
+        for text in ("", "sign cHNidP8=", "wsh(multi(1,xpub))", "hello?index=1"):
+            self.assertTrue(self.owner(text) is None)
+        self.assertTrue(self.specter.find_address_owner(BytesIO(b"psbt\xff\x00\xfe")) is None)
