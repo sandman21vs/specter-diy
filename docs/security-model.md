@@ -268,6 +268,9 @@ securely. We use multiple sources of entropy:
 
 - **TRNG of the microcontroller.** Proprietary, certified and probably
   good, but we don't trust it alone.
+  On the ESP32-P4 its main noise source is off while the app runs, so the
+  firmware switches it on for every request, checks that noise arrives and
+  refuses to create a key otherwise.
 - **Touchscreen.** Every touch contributes the position and the moment of
   the touch (in microcontroller ticks at 180 MHz).
 
