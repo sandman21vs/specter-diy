@@ -273,8 +273,9 @@ securely. We use multiple sources of entropy:
   refuses to create a key otherwise.
 - **Touchscreen.** Every touch contributes the position and the moment of
   the touch (in microcontroller ticks at 180 MHz).
-- **Camera** (ESP32-P4 only). The sensor noise of three frames, even with
-  the lens covered.
+- **Camera** (ESP32-P4 only). You point it at something and take a picture;
+  two frames with their sensor noise go in. A picture with too little detail,
+  such as a covered lens, is refused.
 - **Smartcard.** Two answers of its own generator, if the keys are kept on
   one.
 
