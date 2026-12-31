@@ -21,8 +21,14 @@ class Camera(types.ModuleType):
         super().__init__("camera")
         self.frames, self.open = list(frames), False
 
+    def size(self):
+        return (1280, 960) if self.open else (0, 0)
+
     def init(self):
         self.open = True
+
+    def flush(self):
+        pass
 
     def capture(self):
         return self.frames.pop(0)
@@ -44,7 +50,7 @@ class Applet:
         return self.answers.pop(0)
 
 
-def noise(n=3, size=5000):
+def noise(n=2, size=5000):
     return [os.urandom(size) for _ in range(n)]
 
 
@@ -99,7 +105,7 @@ class EntropyTest(TestCase):
             self.assertEqual(len(seeds), 300, good)
 
     def test_frozen_camera_and_dead_card_are_not_named(self):
-        self.seed([b"same" * 100] * 3, [b"\x00" * 32, b"\x00" * 32])
+        self.seed([b"same" * 100] * 2, [b"\x00" * 32, b"\x00" * 32])
         self.assertEqual(self.used, ["chip"])
         same = os.urandom(32)
         self.seed(None, [same, same])
@@ -122,3 +128,20 @@ class EntropyTest(TestCase):
         rng.get_trng_bytes = lambda n: b"\x00" * n
         with self.assertRaises(rng.RNGError):
             self.seed(noise(), noise(2, 32), b"touch")
+
+    def test_camera_of_the_qr_scanner_stays_open(self):
+        sys.modules["camera"] = camera = Camera(noise())
+        camera.init()
+        self.assertEqual(entropy.collect(types.SimpleNamespace())[-1], "camera")
+        self.assertTrue(camera.open)
+
+    def test_no_camera_is_not_an_error(self):
+        sys.modules.pop("camera", None)
+        self.assertFalse(entropy.open_camera())
+
+    def test_picture_levels(self):
+        size = 440 * 440 * 2
+        self.assertLess(entropy.picture_bits(bytes(size)), entropy.LOW)
+        self.assertLess(entropy.picture_bits(b"\x12\x34" * (size // 2)), entropy.LOW)
+        self.assertLess(entropy.picture_bits(b"\x00\x00\x41\x08\x20\x00" * 60000), entropy.LOW)
+        self.assertGreater(entropy.picture_bits(os.urandom(size)), entropy.HIGH)

@@ -21,6 +21,20 @@ class SpecterGUI(AsyncGUI):
         await self.load_screen(scr)
         return await scr.result()
 
+    async def entropy_photo(self, entropy):
+        """
+        Shows what the camera sees until the user takes a picture.
+        Returns False if the user goes back.
+        """
+        from .screens.camera_photo import CameraPhotoScreen
+
+        scr = CameraPhotoScreen(entropy)
+        await self.load_screen(scr)
+        while scr.waiting:
+            scr.refresh()
+            await asyncio.sleep_ms(30)
+        return scr.get_value()
+
     async def new_mnemonic(self, generator, wordlist, fix, sources=()):
         """
         Generates a new mnemonic and shows it on the screen

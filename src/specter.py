@@ -297,6 +297,11 @@ class Specter:
 
         # process the menu button:
         if menuitem == 0:
+            # A picture is required if there is a camera that delivers one
+            if entropy.open_camera():
+                if not await self.gui.entropy_photo(entropy):
+                    entropy.close_camera()
+                    return
             self.gui.show_loader(title="Collecting randomness...")
             sources = entropy.collect(self.keystore)
             mnemonic = await self.gui.new_mnemonic(

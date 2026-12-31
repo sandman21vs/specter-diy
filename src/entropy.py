@@ -11,24 +11,74 @@ the device has at hand when a key is created. The rules:
 - A source that fails or repeats itself is skipped and not named on the screen.
 """
 import hashlib
+import math
 import rng
 
 
+# Bits per pixel of a picture. Below LOW it is refused, from HIGH on it is
+# good. The limits of Krux and Kern for the same check.
+LOW, HIGH = 3, 5
+# the camera was opened here and not by the QR scanner
+_opened = False
+
+
+def open_camera():
+    """Returns True if there is a camera to take a picture with."""
+    global _opened
+    try:
+        import camera
+
+        if camera.size()[0] == 0:
+            camera.init()
+            _opened = True
+        return True
+    except Exception as e:
+        print("entropy: no camera", repr(e))
+        return False
+
+
+def close_camera():
+    """Forgets the picture. The QR scanner keeps the camera if it had it."""
+    global _opened
+    import camera
+
+    camera.flush()
+    if _opened:
+        _opened = False
+        camera.deinit()
+
+
+def picture_bits(picture, samples=4096):
+    """
+    Shannon entropy per pixel of an RGB565 picture, from a part of its pixels.
+    It finds a covered lens or a blank wall. It can't tell if somebody else
+    knows the picture, so it never replaces the generator of the chip.
+    """
+    step = max(1, len(picture) // 2 // samples) * 2
+    counts, total = {}, 0
+    for i in range(0, len(picture) - 1, step):
+        pixel = picture[i] | picture[i + 1] << 8
+        counts[pixel] = counts.get(pixel, 0) + 1
+        total += 1
+    return -sum(n / total * math.log(n / total) for n in counts.values()) / math.log(2)
+
+
 def _camera(keystore):
-    """Noise of the image sensor. It is there even if the lens is covered."""
+    """Full frames, taken when the user presses the button."""
+    if not open_camera():
+        return None
     import camera
 
     frames = []
     try:
-        camera.init()
-        for _ in range(3):
-            # hashing the frame in place, it is 1 MB or more
-            frames.append(hashlib.sha512(camera.capture()).digest())
+        for _ in range(2):
+            # hashing the frame in place, it is more than 2 MB
+            frames.append(hashlib.sha256(camera.capture()).digest())
             camera.release()
     finally:
-        camera.deinit()
+        close_camera()
     # without noise two frames are the same
-    if len(set(frames)) != len(frames):
+    if frames[0] == frames[1]:
         return None
     return b"".join(frames)
 
