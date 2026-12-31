@@ -15,7 +15,7 @@ from .wallet import WalletError, Wallet
 from .commands import DELETE, EDIT
 from io import BytesIO
 from bcur import bcur_decode_stream
-from helpers import a2b_base64_stream, b2a_base64_stream, format_btc
+from helpers import a2b_base64_stream, b2a_base64_stream, format_btc, InvalidHMAC
 import gc
 import json
 
@@ -111,6 +111,9 @@ class WalletManager(BaseApp):
         # a missing one was deleted by the user, but a corrupt one has to come back
         lost_default = had_default and not platform.file_exists(default_path + "/descriptor")
         if not self.wallets or lost_default:
+            if platform.file_exists(default_path + "/descriptor"):
+                # there is a wallet that did not load, do not write over it
+                default_path = self.path + "/%d" % self.next_wallet_id()
             self.wallets.insert(0, self.create_default_wallet(path=default_path))
 
     def get_address(self, psbtout):
@@ -831,8 +834,8 @@ class WalletManager(BaseApp):
             except MemoryError:
                 raise
             except Exception as e:
-                # isolate a corrupt wallet folder: load_wallet already deleted
-                # it - skip it and keep the rest instead of losing every wallet
+                # skip only this one and keep the rest instead of losing every
+                # wallet; load_wallet deleted it if it was corrupt
                 print("Failed to load wallet %d, skipping: %s" % (wid, e))
         return wallets
 
@@ -841,13 +844,13 @@ class WalletManager(BaseApp):
         try:
             # pass path and key for verification
             return self.WalletClass.from_path(path, self.keystore)
-        except MemoryError:
-            # says nothing about the wallet, it has to stay
-            raise
-        except Exception as e:
-            # if we failed to load -> delete folder and throw an error
+        except InvalidHMAC:
+            # corrupt, nobody can read it anymore
             platform.delete_recursively(path, include_self=True)
-            raise e
+            raise
+        # Any other error says nothing about the wallet and it has to stay:
+        # no memory, a failed read, or a descriptor that this version does not
+        # know but the one that saved it does.
 
     def create_default_wallet(self, path):
         """Creates default p2wpkh wallet with name `Default`"""
@@ -876,18 +879,17 @@ class WalletManager(BaseApp):
             raise WalletError("Some keys don't belong to the %s network!" % self.Networks[self.network]["name"])
         return w
 
+    def next_wallet_id(self):
+        wallet_ids = [
+            int(f[0])
+            for f in os.ilistdir(self.path)
+            if f[0].isdigit() and f[1] == 0x4000
+        ]
+        return (max(wallet_ids) + 1) if wallet_ids else 0
+
     def add_wallet(self, w):
         self.wallets.append(w)
-        wallet_ids = sorted(
-            [
-                int(f[0])
-                for f in os.ilistdir(self.path)
-                if f[0].isdigit() and f[1] == 0x4000
-            ]
-        )
-        # get wallet id
-        wid = (max(wallet_ids) + 1) if wallet_ids else 0
-        newpath = self.path + ("/%d" % wid)
+        newpath = self.path + ("/%d" % self.next_wallet_id())
         platform.maybe_mkdir(newpath)
         w.save(self.keystore, path=newpath)
 
