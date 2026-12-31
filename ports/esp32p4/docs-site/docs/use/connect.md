@@ -43,9 +43,10 @@ formats are in the
 ## USB
 
 USB is off. Turn it on in **Device settings → Communication → USB
-communication** and connect the port that is **not** marked UART. It works with
-Specter Desktop and HWI. The port marked UART works too since the version after
-v0.1.0-alpha.12, but Specter Desktop does not look for the device there yet. On
-Linux, set up the
+communication** and connect the port marked **UART**. The other port only gives
+power. Up to v0.1.0-alpha.12 it was the other way around: use the port that is
+**not** marked UART.
+
+It works with Specter Desktop and HWI. On Linux, set up the
 [udev rules](https://github.com/sandman21vs/specter-diy/blob/esp32-p4-port/udev/README.md).
 QR codes keep the device disconnected, so prefer them.
