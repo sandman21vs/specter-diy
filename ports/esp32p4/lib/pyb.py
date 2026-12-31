@@ -320,7 +320,8 @@ _usb_cdc = None
 _usb_mode = None
 
 # The same protocol on the UART connector (CH343 bridge). Only when no console
-# uses that UART, which is the case in release builds.
+# uses that UART, which is the case in release builds. Those have no native USB,
+# see mpconfigboard.h.
 _UART_BAUD = 115200
 _uart = None
 # where the last command came from: the answer goes back there
@@ -465,6 +466,10 @@ def usb_mode(*args):
         _uart_open()
     else:
         _uart_close()
+    if not hasattr(machine, "USBDevice"):
+        # release build: no native USB, only the UART
+        _usb_mode = mode
+        return
     import usb.device
 
     device = usb.device.get()

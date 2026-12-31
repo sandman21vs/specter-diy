@@ -17,11 +17,11 @@ void p4board_startup(void);
 // could otherwise stop the app and read the keys of an unlocked device.
 //   UART             the CH343 bridge, the connector marked UART
 //   USB Serial/JTAG  the full-speed USB port of the chip
-//   USB CDC          MicroPython's own port on the native USB. The Specter USB
-//                    port is not affected, lib/pyb.py creates it at run time.
+//   native USB       the other connector. Specter talks through the UART, so the
+//                    whole USB stack is left out and that port only gives power.
 #define MICROPY_HW_ENABLE_UART_REPL    (0)
 #define MICROPY_HW_ESP_USB_SERIAL_JTAG (0)
-#define MICROPY_HW_USB_CDC             (0)
+#define MICROPY_HW_ENABLE_USBDEV       (0)
 // Restart when the app ends, there is no console to fall back to
 // (patches/micropython-no-console.patch).
 #define MICROPY_HW_NO_REPL             (1)

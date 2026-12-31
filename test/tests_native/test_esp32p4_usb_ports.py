@@ -41,6 +41,7 @@ class UsbPortsTest(TestCase):
         machine = types.ModuleType("machine")
         machine.UART = lambda *a, **k: self.uart
         machine.idle = lambda: None
+        machine.USBDevice = object
         self.machine = machine
         micropython = types.ModuleType("micropython")
         micropython.const = lambda x: x
@@ -85,6 +86,21 @@ class UsbPortsTest(TestCase):
         self.assertIsNone(self.vcp.read(64))
         self.assertTrue(self.vcp.isconnected())
         self.cdc.opened = False
+        self.assertFalse(self.vcp.isconnected())
+
+    def test_only_uart_without_native_usb(self):
+        # release build
+        del self.machine.USBDevice
+        self.pyb._usb_cdc = None
+        sys.modules["usb.device"].get = None
+        self.assertFalse(self.vcp.isconnected())
+        self.pyb.usb_mode("VCP")
+        self.uart.rx = b"one"
+        self.assertEqual(self.vcp.read(64), b"one")
+        self.vcp.write("ok")
+        self.assertEqual(self.uart.tx, b"ok")
+        self.assertIsNone(self.vcp.read(64))
+        self.pyb.usb_mode(None)
         self.assertFalse(self.vcp.isconnected())
 
     def test_uart_is_silent_while_usb_is_disabled(self):
