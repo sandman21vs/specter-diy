@@ -1,5 +1,6 @@
 from app import BaseApp
 from gui.screens import Menu, InputScreen, Prompt, TransactionScreen
+from gui.common import format_addr
 from .screens import WalletScreen, ConfirmWalletScreen
 
 import platform
@@ -21,7 +22,7 @@ import json
 SIGN_PSBT = 0x01
 ADD_WALLET = 0x02
 # verify address from address itself
-# and it's index
+# and it's index, if the QR code has it
 VERIFY_ADDRESS = 0x03
 # show address with certain
 # derivation path or descriptor
@@ -30,6 +31,12 @@ DERIVE_ADDRESS = 0x04
 SIGN_BCUR = 0x05
 # list wallet names
 LIST_WALLETS = 0x06
+
+# addresses of every branch to check before asking to go on,
+# if the index is not known
+ADDRESS_SEARCH_STEP = 100
+# longer than any address, confidential Liquid ones included
+MAX_ADDRESS_LEN = 150
 
 BASE64_STREAM = 0x64
 RAW_STREAM = 0xFF
@@ -220,8 +227,38 @@ class WalletManager(BaseApp):
             else:
                 stream.seek(0)
             return VERIFY_ADDRESS, stream
+        # only the address, that is what most wallets show
+        stream.seek(0)
+        if self.is_address(stream.read(MAX_ADDRESS_LEN + 1)):
+            stream.seek(0)
+            return VERIFY_ADDRESS, stream
 
         return None, None
+
+    def is_address(self, data):
+        """Checks if the data is an address and nothing else"""
+        if len(data) > MAX_ADDRESS_LEN:
+            return False
+        try:
+            return self.decode_address(self.normalize_address(data.decode())) is not None
+        except Exception:
+            return False
+
+    def normalize_address(self, addr):
+        """QR codes often have bech32 addresses in upper case"""
+        addr = addr.strip()
+        # base58 always has both, except for a freak address, which stays valid
+        # only as it is
+        if addr == addr.upper() and self.is_bech32(addr.lower()):
+            return addr.lower()
+        return addr
+
+    def is_bech32(self, addr):
+        return any(addr.startswith(net["bech32"] + "1") for net in self.Networks.values())
+
+    def decode_address(self, addr):
+        """Returns script pubkey of the address of any network"""
+        return script.address_to_scriptpubkey(addr)
 
     async def process_host_command(self, stream, show_screen):
         platform.delete_recursively(self.tempdir)
@@ -279,18 +316,25 @@ class WalletManager(BaseApp):
             return bool(confirm)
         elif cmd == VERIFY_ADDRESS:
             data = stream.read().decode().replace("bitcoin:", "")
-            # should be of the form addr?index=N or similar
-            if "index=" not in data or "?" not in data:
-                raise WalletError("Can't verify address with unknown index")
-            addr, rest = data.split("?")
-            args = rest.split("&")
+            # addr?index=N or similar, or only the address
+            arr = data.split("?")
+            addr = self.normalize_address(arr[0])
             idx = None
-            for arg in args:
+            for arg in "&".join(arr[1:]).split("&"):
                 if arg.startswith("index="):
                     idx = int(arg[6:])
                     break
-            w, _ = self.find_wallet_from_address(addr, index=idx)
-            await show_screen(WalletScreen(w, self.network, idx))
+            branch_idx = 0
+            if idx is not None:
+                w, _ = self.find_wallet_from_address(addr, index=idx)
+            else:
+                res = await self.search_address(addr, show_screen)
+                if res is None:
+                    return False
+                w, idx, branch_idx = res
+            await show_screen(
+                WalletScreen(w, self.network, idx, branch_index=branch_idx)
+            )
             return True
         elif cmd == DERIVE_ADDRESS:
             arr = stream.read().split(b" ")
@@ -877,6 +921,72 @@ class WalletManager(BaseApp):
                     if a == addr:
                         return w, (idx, branch_idx)
         raise WalletError("Can't find wallet owning address %s" % addr)
+
+    def is_current_network(self, addr, sc):
+        return sc.address(self.Networks[self.network]) == addr
+
+    def is_wallet_address(self, addr, w, idx, branch_idx):
+        a, _ = w.get_address(idx, self.network, branch_idx)
+        return a == addr
+
+    async def search_address(self, addr, show_screen):
+        """
+        Looks for an address without knowing its index.
+        Returns the wallet, the index and the branch, or None if the user stops.
+        """
+        try:
+            sc = self.decode_address(addr)
+        except Exception:
+            sc = None
+        if sc is None:
+            raise WalletError("Invalid address:\n\n%s" % addr)
+        if not self.is_current_network(addr, sc):
+            raise WalletError(
+                "This address is not from the %s network:\n\n%s"
+                % (self.Networks[self.network]["name"], addr)
+            )
+        # other wallets can't have it, no need to go through their addresses
+        wallets = [
+            w for w in self.wallets
+            if w.get_descriptor(0)[0].script_pubkey().script_type() == sc.script_type()
+        ]
+        if not wallets:
+            raise WalletError(
+                "None of your wallets has addresses of this type:\n\n%s" % addr
+            )
+        start = 0
+        end = max([ADDRESS_SEARCH_STEP] + [gap for w in wallets for gap in w.gaps])
+        while True:
+            self.show_loader(
+                text="Checking addresses %d to %d of your wallets." % (start, end - 1),
+                title="Looking for the address...",
+            )
+            for w in wallets:
+                # without a wildcard all addresses are the same
+                last = end if w.descriptor.is_wildcard else min(end, 1)
+                for branch_idx in range(w.descriptor.num_branches):
+                    for idx in range(start, last):
+                        # comparing scripts is faster, but the same script has
+                        # another address on another network
+                        if w.script_pubkey((branch_idx, idx))[0] == sc and (
+                            self.is_wallet_address(addr, w, idx, branch_idx)
+                        ):
+                            return w, idx, branch_idx
+                    gc.collect()
+            scr = Prompt(
+                "Address not found",
+                "%s\n\nThis is not one of the first %d receiving or change "
+                "addresses of your wallets on this network.\n\n"
+                "Check the next %d?" % (
+                    format_addr(addr, words=4), end, ADDRESS_SEARCH_STEP
+                ),
+                confirm_text="Check more",
+                cancel_text="Stop",
+            )
+            if not await show_screen(scr):
+                return None
+            start = end
+            end += ADDRESS_SEARCH_STEP
 
     def fill_zero_fingerprint(self, scope):
         """Blue Wallet hack - zeroes in fingerprint should be checked and replaced by our fingerprint"""

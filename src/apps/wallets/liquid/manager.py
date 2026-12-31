@@ -6,7 +6,7 @@ from embit.liquid.psetview import PSETView, ser_string
 from embit.liquid.networks import NETWORKS
 from embit.liquid.transaction import LSIGHASH as SIGHASH
 from embit.liquid.addresses import address as liquid_address
-from embit.liquid.addresses import to_unconfidential
+from embit.liquid.addresses import to_unconfidential, addr_decode
 from .wallet import WalletError, LWallet
 from helpers import is_liquid, format_btc
 import secp256k1
@@ -100,6 +100,26 @@ class LWalletManager(WalletManager):
                 return DUMP_ASSETS, stream
         stream.seek(0)
         return super().parse_stream(stream)
+
+
+    def is_bech32(self, addr):
+        return super().is_bech32(addr) or any(
+            addr.startswith(net["blech32"] + "1") for net in self.Networks.values()
+        )
+
+
+    def decode_address(self, addr):
+        return addr_decode(addr)[0]
+
+
+    def is_current_network(self, addr, sc):
+        return super().is_current_network(to_unconfidential(addr), sc)
+
+
+    def is_wallet_address(self, addr, w, idx, branch_idx):
+        a, _ = w.get_address(idx, self.network, branch_idx)
+        # with another blinding key it is not the address of the wallet
+        return addr in [a, to_unconfidential(a)]
 
 
     def find_wallet_from_address(self, addr: str, paths=None, index=None):
