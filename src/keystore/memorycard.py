@@ -243,8 +243,11 @@ In this mode device can only operate when the smartcard is inserted!"""
         )
         self.applet.save_secret(d)
         self._is_key_saved = True
-        # check it's ok
-        await self.load_mnemonic()
+        # Check it's ok. The loaded key stays as it is: loading the one of the
+        # card instead would drop the passphrase in use.
+        stored = await self._get_mnemonic()
+        if bip39.mnemonic_to_bytes(stored) != bip39.mnemonic_to_bytes(self.mnemonic):
+            raise KeyStoreError("The card did not keep the key.")
         await self.show(
             Alert(
                 "Success!",

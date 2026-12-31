@@ -83,12 +83,13 @@ class SDKeyStore(FlashKeyStore):
                     platform.sdcard.unmount()
                 return
 
-        self.save_aead(fullpath, plaintext=self.mnemonic.encode(),
-                       key=self.enc_secret)
-        if fullpath.startswith(self.sdpath):
-            platform.sdcard.unmount()
-        # check it's ok
-        await self.load_mnemonic(fullpath)
+        try:
+            self.save_aead(fullpath, plaintext=self.mnemonic.encode(),
+                           key=self.enc_secret)
+            self.check_stored(fullpath)
+        finally:
+            if fullpath.startswith(self.sdpath):
+                platform.sdcard.unmount()
         # return the full file name incl. prefix if saved to SD card, just the name if on flash
         return fullpath.split("/")[-1] if fullpath.startswith(self.sdpath) else filename
 
@@ -162,7 +163,7 @@ class SDKeyStore(FlashKeyStore):
         finally:
             if platform.sdcard.is_present and file.startswith(self.sdpath):
                 platform.sdcard.unmount()
-            return True
+        return True
 
     async def storage_menu(self):
         """Manage storage, return True if new key was loaded"""
