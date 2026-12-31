@@ -7,7 +7,7 @@ import platform
 import os
 from binascii import hexlify, unhexlify, a2b_base64
 from embit import script, bip32, compact
-from embit.psbt import DerivationPath, CompressMode
+from embit.psbt import DerivationPath, CompressMode, read_string, skip_string
 from embit.psbtview import PSBTView, read_write, PSBTError
 from embit.networks import NETWORKS
 from embit.transaction import SIGHASH, TransactionError
@@ -84,6 +84,10 @@ class WalletManager(BaseApp):
     Networks = NETWORKS
     DEFAULT_SIGHASH = SIGHASH.ALL
     NET_SIGHASH = SIGHASH
+    # parts of the transaction in the sections of a version 2 PSBT
+    GLOBAL_TX_FIELDS = (b"\x02", b"\x03", b"\x04", b"\x05", b"\x06")
+    INPUT_TX_FIELDS = (b"\x0e", b"\x0f", b"\x10", b"\x11", b"\x12")
+    OUTPUT_TX_FIELDS = (b"\x03", b"\x04")
 
     def __init__(self, path):
         self.root_path = path
@@ -996,6 +1000,46 @@ class WalletManager(BaseApp):
                 if self.keystore.get_xpub(scope.bip32_derivations[pub].derivation).key == pub:
                     scope.bip32_derivations[pub].fingerprint = self.keystore.fingerprint
 
+    def check_psbt_fields(self, psbtv):
+        """
+        Refuses a PSBT that describes its transaction twice.
+
+        Version 0 has the transaction in the global section, version 2 has it
+        in pieces in the global, input and output sections. The parser reads
+        the pieces in both versions and they replace what the screen shows,
+        but in version 0 the signature is for the global transaction: the
+        user would confirm one address and sign another one.
+        """
+        version = psbtv.version or 0
+        if version not in (0, 2):
+            raise PSBTError("Unsupported PSBT version %d" % version)
+        if (version == 2) != (psbtv.tx is None):
+            raise PSBTError("Global transaction does not fit the PSBT version")
+        psbtv.seek_to_scope(None)
+        self.check_scope_fields(psbtv.stream, version, self.GLOBAL_TX_FIELDS)
+        psbtv.seek_to_scope(0)
+        for i in range(psbtv.num_inputs + psbtv.num_outputs):
+            fields = self.INPUT_TX_FIELDS if i < psbtv.num_inputs else self.OUTPUT_TX_FIELDS
+            self.check_scope_fields(psbtv.stream, version, fields)
+
+    def check_scope_fields(self, stream, version, fields):
+        """Reads one section of a PSBT, see check_psbt_fields()"""
+        found = set()
+        while True:
+            key = read_string(stream)
+            if len(key) == 0:
+                return
+            for field in fields:
+                if not key.startswith(field):
+                    continue
+                if version != 2:
+                    raise PSBTError("Transaction field of version 2 in version 0")
+                # the first one could be signed and the last one shown
+                if key != field or field in found:
+                    raise PSBTError("Invalid or duplicated transaction field")
+                found.add(field)
+            skip_string(stream)
+
     def check_signed_inputs(self, psbtv):
         """Goes through all input scopes and checks if they are already signed"""
         signed_inputs = 0
@@ -1023,6 +1067,7 @@ class WalletManager(BaseApp):
 
         # compress = True flag will make sure large fields won't be loaded to RAM
         psbtv = self.PSBTViewClass.view(stream, compress=True)
+        self.check_psbt_fields(psbtv)
 
         # check if inputs are already signed
         signed_inputs = self.check_signed_inputs(psbtv)
@@ -1124,6 +1169,9 @@ class WalletManager(BaseApp):
         for i in range(psbtv.num_outputs):
             self.show_loader(title="Parsing output %d..." % i)
             out = psbtv.output(i)
+            # vout() is what gets signed, out is what the screen shows
+            if psbtv.vout(i).serialize() != out.vout.serialize():
+                raise PSBTError("Output %d does not match the transaction" % i)
             metaout = meta["outputs"][i]
 
             self.fill_zero_fingerprint(out)
