@@ -103,7 +103,7 @@ class NewMnemonicScreen(MnemonicScreen):
 
         hint = "Hint: click on any word above to edit it."
         if sources:
-            hint += "\nRandomness from: " + ", ".join(sources)
+            hint += "\nRandomness: " + ", ".join(sources)
         self.instruction = add_label(hint, scr=self, style="hint")
         self.instruction.align_to(self.kb, lv.ALIGN.OUT_BOTTOM_MID, 0, 15)
 

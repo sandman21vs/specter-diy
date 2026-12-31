@@ -276,6 +276,9 @@ securely. We use multiple sources of entropy:
 - **Camera** (ESP32-P4 only). You point it at something and take a picture;
   two frames with their sensor noise go in. A picture with too little detail,
   such as a covered lens, is refused.
+- **Microphones** (ESP32-P4 only). An eighth of a second of sound, which has
+  noise even in a silent room. They are switched on only for this, and the sound
+  is hashed and wiped.
 - **Smartcard.** Two answers of its own generator, if the keys are kept on
   one.
 

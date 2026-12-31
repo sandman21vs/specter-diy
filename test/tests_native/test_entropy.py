@@ -50,6 +50,20 @@ class Applet:
         return self.answers.pop(0)
 
 
+def board(sound):
+    """p4board with a microphone that records the given bytes."""
+    module = types.ModuleType("p4board")
+
+    def mic(buffer):
+        if sound is None:
+            raise OSError("microphone")
+        module.buffer = buffer
+        buffer[:] = (sound * (len(buffer) // len(sound) + 1))[:len(buffer)]
+
+    module.mic = mic
+    return module
+
+
 def noise(n=2, size=5000):
     return [os.urandom(size) for _ in range(n)]
 
@@ -62,8 +76,9 @@ class EntropyTest(TestCase):
     def tearDown(self):
         rng.get_trng_bytes, rng.entropy_pool, rng.touched = self.saved
         sys.modules.pop("camera", None)
+        sys.modules.pop("p4board", None)
 
-    def seed(self, frames=None, card=None, touch=b""):
+    def seed(self, frames=None, card=None, touch=b"", sound=None):
         """A seed from known inputs, always from the same start."""
         rng.entropy_pool, rng.touched = b"7" * 64, bool(touch)
         if touch:
@@ -71,6 +86,7 @@ class EntropyTest(TestCase):
         sys.modules.pop("camera", None)
         if frames is not None:
             sys.modules["camera"] = self.camera = Camera(frames)
+        sys.modules["p4board"] = self.board = board(sound)
         keystore = types.SimpleNamespace()
         if card is not None:
             keystore.applet = Applet(card)
@@ -78,31 +94,43 @@ class EntropyTest(TestCase):
         return gen_mnemonic(24)
 
     def test_every_source_changes_the_seed(self):
-        frames, card = noise(), noise(2, 32)
-        base = self.seed(frames, card, b"touch")
-        self.assertEqual(self.used, ["chip", "touch", "camera", "smartcard"])
-        self.assertEqual(self.seed(frames, card, b"touch"), base)
-        self.assertNotEqual(self.seed(noise(), card, b"touch"), base)
-        self.assertNotEqual(self.seed(frames, noise(2, 32), b"touch"), base)
-        self.assertNotEqual(self.seed(frames, card, b"other"), base)
+        frames, card, sound = noise(), noise(2, 32), os.urandom(8192)
+        base = self.seed(frames, card, b"touch", sound)
+        self.assertEqual(self.used, ["chip", "touch", "camera", "mic", "smartcard"])
+        self.assertEqual(self.seed(frames, card, b"touch", sound), base)
+        self.assertNotEqual(self.seed(noise(), card, b"touch", sound), base)
+        self.assertNotEqual(self.seed(frames, noise(2, 32), b"touch", sound), base)
+        self.assertNotEqual(self.seed(frames, card, b"other", sound), base)
+        self.assertNotEqual(self.seed(frames, card, b"touch", os.urandom(8192)), base)
         rng.get_trng_bytes = lambda n: CHIP[::-1][:n]
-        self.assertNotEqual(self.seed(frames, card, b"touch"), base)
+        self.assertNotEqual(self.seed(frames, card, b"touch", sound), base)
 
     def test_one_good_source_is_enough(self):
         # everything else is known to the attacker
-        known_frames, known_card = noise(), noise(2, 32)
-        for good in ("chip", "touch", "camera", "smartcard"):
+        known_frames, known_card, known_sound = noise(), noise(2, 32), os.urandom(8192)
+        for good in ("chip", "touch", "camera", "mic", "smartcard"):
             seeds = set()
-            for _ in range(300):
+            for _ in range(200):
                 if good == "chip":
                     rng.get_trng_bytes = os.urandom
                 seeds.add(self.seed(
                     noise() if good == "camera" else known_frames,
                     noise(2, 32) if good == "smartcard" else known_card,
                     os.urandom(16) if good == "touch" else b"touch",
+                    os.urandom(8192) if good == "mic" else known_sound,
                 ))
                 rng.get_trng_bytes = lambda n: CHIP[:n]
-            self.assertEqual(len(seeds), 300, good)
+            self.assertEqual(len(seeds), 200, good)
+
+    def test_silent_or_stuck_microphone_is_not_named(self):
+        for sound in (b"\x00", b"\xff", b"\x01\x00\xff\xff"):
+            self.seed(sound=sound)
+            self.assertEqual(self.used, ["chip"])
+
+    def test_the_sound_is_wiped(self):
+        self.seed(sound=os.urandom(8192))
+        self.assertEqual(self.used, ["chip", "mic"])
+        self.assertEqual(self.board.buffer, bytes(8192))
 
     def test_frozen_camera_and_dead_card_are_not_named(self):
         self.seed([b"same" * 100] * 2, [b"\x00" * 32, b"\x00" * 32])

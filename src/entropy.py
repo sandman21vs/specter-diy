@@ -83,6 +83,27 @@ def _camera(keystore):
     return b"".join(frames)
 
 
+def _microphone(keystore):
+    """
+    An eighth of a second of both microphones, which hiss even in a silent
+    room. They are off before and after. Only a hash of the sound is used.
+    """
+    from p4board import mic
+
+    sound = bytearray(8192)
+    try:
+        mic(sound)
+        # A silent room gives hundreds of different 16-bit values, a broken
+        # microphone only a few.
+        values = set(sound[i] | sound[i + 1] << 8 for i in range(0, len(sound), 2))
+        if len(values) < 64:
+            return None
+        return hashlib.sha256(sound).digest()
+    finally:
+        for i in range(len(sound)):
+            sound[i] = 0
+
+
 def _smartcard(keystore):
     """Generator of the smartcard, if the keys are kept on one."""
     applet = getattr(keystore, "applet", None)
@@ -94,7 +115,11 @@ def _smartcard(keystore):
     return a + b
 
 
-SOURCES = (("camera", _camera), ("smartcard", _smartcard))
+SOURCES = (
+    ("camera", _camera),
+    ("mic", _microphone),
+    ("smartcard", _smartcard),
+)
 
 
 def collect(keystore):

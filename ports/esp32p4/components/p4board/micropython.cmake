@@ -10,6 +10,7 @@ target_sources(usermod_p4board INTERFACE
     ${CMAKE_CURRENT_LIST_DIR}/radio.c
     ${CMAKE_CURRENT_LIST_DIR}/startup.c
     ${CMAKE_CURRENT_LIST_DIR}/random.c
+    ${CMAKE_CURRENT_LIST_DIR}/mic.c
 )
 
 target_include_directories(usermod_p4board INTERFACE
@@ -28,6 +29,7 @@ foreach(component
     driver
     esp_driver_gpio
     esp_driver_i2c
+    esp_driver_i2s
     esp_driver_ledc
     esp_lcd
     esp_hw_support
