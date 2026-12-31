@@ -35,6 +35,7 @@ Every item below was tested on the board.
 | OV5647 camera over MIPI-CSI, QR scanning | working, ~11 scans/s |
 | microSD (MBR + FAT32) | working |
 | USB with Specter Desktop / HWI (native USB port) | working |
+| The same over the UART port | working in the packaged builds, but Specter Desktop does not look for the device there yet |
 | Battery level | working, three states |
 | Smartcard keystore, with the [SEC1210 hat](#smartcard-hat-optional) | working |
 | Key backup on NFC cards, with the [M5Stack RFID Unit 2](#nfc-card-reader-optional-experimental) | working, **experimental** |

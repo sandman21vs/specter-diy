@@ -107,7 +107,7 @@ class USBHost(Host):
         filename with data if line is read
         """
         # trying to read something
-        res = self.usb.read(64)
+        res = self.usb.read(512)
         # if we didn't get anything - return
         if res is None or len(res) == 0:
             return

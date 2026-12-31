@@ -392,8 +392,8 @@ Tudo **verificado na placa**.
 `f469-disco/libs/unix/pyb.py`, que faz o mesmo em 117 linhas para o simulador.
 
 O que **não existe** nesta placa vira objeto inerte que avisa uma vez no
-console, em vez de falhar ou fingir em silêncio: `LED` (não há LEDs discretos),
-`USB_VCP` (o REPL vem da ponte CH343, sem USB nativo) e UARTs sem pinos
+console, em vez de falhar ou fingir em silêncio: `LED` (não há LEDs discretos)
+e UARTs sem pinos
 mapeados, como a `"YB"` do ST-Link. `pyb.stub_report()` lista o que foi
 exercitado sem hardware real.
 
