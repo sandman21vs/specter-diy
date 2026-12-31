@@ -18,7 +18,13 @@
 
 ## Verify by scanning
 
-If the app shows the address as a QR code with its index
-(`bitcoin:<address>?index=<n>`, as Specter Desktop does), choose **Scan QR
-code** on the main menu. The device opens the address only if it belongs to one
-of your wallets on the current network.
+If the app shows the address as a QR code, choose **Scan QR code** on the main
+menu. The device opens the address only if it belongs to one of your wallets on
+the current network, and shows the wallet and the address number.
+
+Most apps show only the address, without its number. The device then checks the
+first 100 receiving and change addresses of your wallets, and asks before it
+goes on. If it does not find the address, look whether the right key, passphrase
+and network are loaded, and do not use the address until you know whose it is.
+Up to v0.1.0-alpha.12 only a QR code with the number works
+(`bitcoin:<address>?index=<n>`, as Specter Desktop shows).
