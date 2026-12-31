@@ -268,13 +268,28 @@ securely. We use multiple sources of entropy:
 
 - **TRNG of the microcontroller.** Proprietary, certified and probably
   good, but we don't trust it alone.
+  On the ESP32-P4 its main noise source is off while the app runs, so the
+  firmware switches it on for every request, checks that noise arrives and
+  refuses to create a key otherwise. It is read five times for each key, so
+  that its noise alone is enough for 24 words.
 - **Touchscreen.** Every touch contributes the position and the moment of
   the touch (in microcontroller ticks at 180 MHz).
+- **Camera** (ESP32-P4 only). You point it at something and take a picture;
+  two frames with their sensor noise go in. A picture with too little detail,
+  such as a covered lens, is refused.
+- **Microphones** (ESP32-P4 only). An eighth of a second of sound, which has
+  noise even in a silent room. They are switched on only for this, and the sound
+  is hashed and wiped.
+- **Smartcard.** Two answers of its own generator, if the keys are kept on
+  one.
+
+The screen with a new recovery phrase lists the sources that were used. The
+microcontroller is read last, and a key is never created without it.
 
 All entropy is hashed together (SHA-512 based entropy pool) and converted
 to your recovery phrase. The resulting entropy is always at least as good
-as the best individual source. Note: the two microphones on the board are
-currently NOT used as an entropy source.
+as the best individual source. Note: the two microphones on the
+STM32F469 board are currently NOT used as an entropy source.
 
 ## High level logic - wallets
 

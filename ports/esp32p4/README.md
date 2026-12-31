@@ -12,6 +12,19 @@ Trabalho em andamento. Nada aqui é firmware utilizável ainda.
 Enquanto durar o desenvolvimento: **Secure Boot desativado, flash encryption
 desativada, nenhum eFuse queimado.** Toda gravação é reversível.
 
+### Antes de usar com fundos reais
+
+Lista do que ainda precisa ser feito:
+
+- [x] **Desativar o console do MicroPython na porta UART.** O `build.sh package`
+      gera a imagem sem console em nenhuma porta. As versões até a
+      v0.1.0-alpha.12 ainda têm o console: quem conectar um cabo com a placa
+      destravada pode interromper o app, executar Python e chegar às chaves na
+      memória. O build padrão do `build.sh` é de desenvolvimento e continua com
+      ele.
+- [ ] Ativar Secure Boot e flash encryption. Sem eles, quem tem a placa na mão
+      pode ler a flash ou gravar outro firmware, com ou sem o console.
+
 ## Restrições que moldam o port
 
 **MicroPython.** O board `ESP32_GENERIC_P4` existe apenas no `master` do
@@ -199,6 +212,15 @@ ports/esp32p4/tools/publish-flasher.sh <tag>                   # v3.x da mesma r
 ports/esp32p4/tools/publish-flasher.sh <tag> --rev3 <tag-v3>   # v3.x de outra release
 ```
 
+A página também oferece o **teste de interfaces**: um firmware com a interface
+clássica e os rascunhos do Marco (k9ert) e do Schnuartz, para quem quiser
+experimentar e mandar sugestões pelo formulário de issues. Ele vem da release
+`test-interfaces-*` mais recente (`--test <tag>` escolhe outra, `--no-test`
+desliga a opção). O prefixo é outro de propósito: assim ela nunca é confundida
+com a versão atual.
+
+O guia de uso (`docs-site/`, MkDocs Material) sai no mesmo comando, em `/docs/`.
+
 Os zips saem em `ports/esp32p4/deps/`. Sem zip v3.x publicado, a página
 avisa e manda usar o "Custom ZIP bundle".
 
@@ -370,8 +392,8 @@ Tudo **verificado na placa**.
 `f469-disco/libs/unix/pyb.py`, que faz o mesmo em 117 linhas para o simulador.
 
 O que **não existe** nesta placa vira objeto inerte que avisa uma vez no
-console, em vez de falhar ou fingir em silêncio: `LED` (não há LEDs discretos),
-`USB_VCP` (o REPL vem da ponte CH343, sem USB nativo) e UARTs sem pinos
+console, em vez de falhar ou fingir em silêncio: `LED` (não há LEDs discretos)
+e UARTs sem pinos
 mapeados, como a `"YB"` do ST-Link. `pyb.stub_report()` lista o que foi
 exercitado sem hardware real.
 

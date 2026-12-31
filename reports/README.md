@@ -56,6 +56,7 @@ divergências entre fontes, não defeitos comprovados.
 | Arquivo | Assunto |
 |---|---|
 | [micropython-p4-unreleased.md](micropython-p4-unreleased.md) | `ESP32_GENERIC_P4` só existe no `master`; conflito de versões de ESP-IDF entre os três projetos |
+| [esp32p4-entropy.md](esp32p4-entropy.md) | Aleatoriedade das novas frases de recuperação: medições e testes nas placas v1.3 e v3.2 |
 
 ## Prioridade sugerida de reporte
 

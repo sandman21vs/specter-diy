@@ -3,6 +3,7 @@ import gc
 import json
 from io import BytesIO
 import asyncio
+from binascii import hexlify
 
 from platform import (
     CriticalErrorWipeImmediately,
@@ -22,11 +23,13 @@ from hosts import Host, HostError
 from app import BaseApp
 from embit import bip39
 from embit.liquid.networks import NETWORKS
+from gui.screens import Menu
 from gui.screens.settings import HostSettings
 from gui.screens.mnemonic import MnemonicPrompt
 
 # small helper functions
 from helpers import gen_mnemonic, fix_mnemonic
+import entropy
 from errors import BaseError
 from keystore.core import KeyStoreUnavailable
 import ui
@@ -42,6 +45,8 @@ class Specter:
     It will then call the .setup() and .main() functions to display the GUI
     """
     SETTINGS_DIR = None
+    # problem of a card the user was already told about
+    _card_problem = None
     # global settings
     GLOBAL = {}
     # the test version notice is shown once per boot
@@ -60,6 +65,8 @@ class Specter:
         self.gui = gui
         self.path = settings_path
         self.current_menu = self.initmenu
+        # main menu screen while it is open, it shows the key fingerprint
+        self._main_screen = None
         self.dev = False
         self.apps = apps
 
@@ -175,6 +182,20 @@ class Specter:
             # if none are available just wait for it
             # if keystore_cls is None:
             #     await asyncio.sleep_ms(50)
+        for keystore in self.keystores:
+            # there is a card, but it can not be used: do not go on with
+            # another storage without a word. Say it only once, this runs again
+            # when the storage chosen here bows out (NFC without a card).
+            if keystore is not keystore_cls and keystore.problem not in (
+                None, self._card_problem
+            ):
+                self._card_problem = keystore.problem
+                await self.gui.alert(
+                    "%s not used" % keystore.NAME,
+                    "\n\n%s\n\nRestart the device to try again."
+                    % keystore.problem,
+                    button_text="Continue without it",
+                )
         self.keystore = keystore_cls()
 
     async def setup(self):
@@ -282,7 +303,16 @@ class Specter:
 
         # process the menu button:
         if menuitem == 0:
-            mnemonic = await self.gui.new_mnemonic(gen_mnemonic, bip39.WORDLIST, fix_mnemonic)
+            # A picture is required if there is a camera that delivers one
+            if entropy.open_camera():
+                if not await self.gui.entropy_photo(entropy):
+                    entropy.close_camera()
+                    return
+            self.gui.show_loader(title="Collecting randomness...")
+            sources = entropy.collect(self.keystore)
+            mnemonic = await self.gui.new_mnemonic(
+                gen_mnemonic, bip39.WORDLIST, fix_mnemonic, sources
+            )
             if mnemonic is not None:
                 # load keys using mnemonic and empty password
                 return self.set_mnemonic(mnemonic, "")
@@ -432,8 +462,15 @@ class Specter:
         if hasattr(self.keystore, "lock"):
             buttons += [(2, "Lock device")]
         buttons += [(3, "Settings")]
+        # the title tells which key is loaded. Not a note below the title: it
+        # takes a line, and the last button would not fit on the screen.
+        scr = Menu(buttons, title=self._fingerprint_title())
+        self._main_screen = scr
         # wait for menu selection
-        menuitem = await self.gui.menu(buttons)
+        try:
+            menuitem = await self.gui.show_screen()(scr)
+        finally:
+            self._main_screen = None
 
         # process the menu button:
         # lock device
@@ -707,6 +744,9 @@ class Specter:
     def fingerprint(self):
         return self.keystore.fingerprint
 
+    def _fingerprint_title(self):
+        return "Fingerprint: %s" % hexlify(self.fingerprint).decode()
+
     def wipe(self):
         # TODO: wipe the smartcard as well?
         # platform.wipe
@@ -729,6 +769,14 @@ class Specter:
         # now keystore is unlocked - we can load hosts configs
         for host in self.hosts:
             host.load_settings(self.keystore)
+            # lock() disabled every host; mainmenu only re-enables the
+            # buttonless ones, so a button host (QR/SD) would stay disabled
+            # and its update_loop would stop pumping data - every later scan
+            # session would hang with a live preview but no decoded payloads.
+            # Re-enable it here. The buttonless ones (USB) have to wait for
+            # mainmenu: they must not get requests before a key is loaded.
+            if host.button:
+                await host.enable()
         settings = self.load_settings()
         self.GLOBAL = settings
         BaseApp.GLOBAL = settings
@@ -808,4 +856,7 @@ class Specter:
                 raise e
         finally:
             self.gui.hide_loader()
+            # a request over USB can load another key behind the main menu
+            if self._main_screen is not None:
+                self._main_screen.title.set_text(self._fingerprint_title())
         return res

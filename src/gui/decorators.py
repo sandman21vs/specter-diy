@@ -17,6 +17,7 @@ def feed_touch():
         t = time.ticks_cpu()
         random_data = t.to_bytes(4, "big") + bytes([point.x % 256, point.y % 256])
         rng.feed(random_data)
+        rng.touched = True
 
 
 def feed_rng(func):

@@ -1,0 +1,70 @@
+name: Interface feedback
+description: You tried the interface test build? Tell me what works and what should be better.
+title: "[Interface] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for trying the new interfaces! Short notes are fine, one issue per idea if you can.
+
+        **Never post a recovery phrase or a PIN, not even in a photo.** Test keys only.
+  - type: dropdown
+    id: interface
+    attributes:
+      label: Which interface?
+      options:
+        - Marco (k9ert)
+        - Schnuartz
+        - V1 (classic)
+        - All of them / comparing them
+    validations:
+      required: true
+  - type: input
+    id: screen
+    attributes:
+      label: Which screen or step?
+      placeholder: "e.g. home screen, scanning a transaction, choosing a wallet"
+    validations:
+      required: true
+  - type: textarea
+    id: improve
+    attributes:
+      label: What should be better?
+      description: What did you want to do, what happened, and how would you like it to be?
+    validations:
+      required: true
+  - type: textarea
+    id: good
+    attributes:
+      label: What do you like about it?
+      description: Also useful, so it doesn't get lost.
+  - type: dropdown
+    id: favorite
+    attributes:
+      label: Which interface would you rather use every day?
+      options:
+        - Marco (k9ert)
+        - Schnuartz
+        - V1 (classic)
+        - Not sure yet
+  - type: textarea
+    id: photo
+    attributes:
+      label: Photo of the screen
+      description: Optional, drag it in here. No recovery phrases.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The flasher fills this in.
+      placeholder: "test-interfaces-1"
+  - type: dropdown
+    id: chip
+    attributes:
+      label: Chip revision
+      description: The flasher shows it when you connect the board.
+      options:
+        - v0.x / v1.x
+        - v3.x
+        - I don't know

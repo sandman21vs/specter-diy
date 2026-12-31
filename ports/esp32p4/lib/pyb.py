@@ -16,7 +16,6 @@ entrega um objeto inerte que NAO falha, para nao quebrar imports -- e avisa uma
 vez no console. Um stub silencioso seria pior que um erro. Sao eles:
 
   * LED     -- a placa nao tem LEDs discretos.
-  * USB_VCP -- o REPL chega pela ponte CH343; USB nativo nao esta implementado.
   * UART sem mapeamento de pinos (ex.: "YB", a serial do ST-Link).
 
 Consulte `stub_report()` para saber o que foi exercitado sem hardware real.
@@ -115,8 +114,8 @@ class Pin:
 
 # --------------------------------------------------------------- UART --------
 
-# Nome do Specter -> (id da UART, tx, rx). A UART0 esta ocupada pelo REPL nos
-# GPIO 37/38, entao nao aparece aqui.
+# Nome do Specter -> (id da UART, tx, rx). A UART0, nos GPIO 37/38, e do
+# REPL ou do protocolo USB do Specter (ver USB abaixo), entao nao aparece aqui.
 UART_MAP = {}
 
 # Nome que o Specter usa para o leitor de QR. Nesta placa ele e servido pela
@@ -302,7 +301,8 @@ class LED:
 # ela e uma interface CDC no USB nativo do P4 (o conector USB-C "USB"/OTG),
 # criada com machine.USBDevice e o pacote usb-device-cdc do micropython-lib.
 #
-# O REPL continua na ponte CH343 (conector "UART"). builtin_driver=False tira o
+# Nos builds de desenvolvimento o REPL fica na ponte CH343 (conector "UART").
+# builtin_driver=False tira o
 # CDC de REPL do USB nativo, entao a porta do Specter carrega so o protocolo
 # dele: um byte 0x03 vindo do host nao vira Ctrl-C, e o USB nao abre um console
 # para quem plugar a placa num computador.
@@ -318,6 +318,32 @@ _MP_STREAM_POLL_RD = 1
 
 _usb_cdc = None
 _usb_mode = None
+
+# The same protocol on the UART connector (CH343 bridge). Only when no console
+# uses that UART, which is the case in release builds.
+_UART_BAUD = 115200
+_uart = None
+# where the last command came from: the answer goes back there
+_reply_uart = False
+
+
+def _uart_open():
+    global _uart
+    if _uart is None:
+        try:
+            _uart = machine.UART(
+                0, _UART_BAUD, tx=37, rx=38, rxbuf=32768, txbuf=2048, timeout=0
+            )
+        except ValueError:
+            _uart = False  # the console has it
+
+
+def _uart_close():
+    global _uart, _reply_uart
+    if _uart:
+        _uart.deinit()
+    _uart = None
+    _reply_uart = False
 
 
 # O conector USB da placa vai ao PHY high-speed do P4, e em high speed um
@@ -379,18 +405,31 @@ class USB_VCP:
         # ja tem o proprio controle de fluxo no nivel dos endpoints.
         pass
 
-    def isconnected(self):
+    def _cdc_open(self):
         return _usb_cdc is not None and _usb_mode is not None and _usb_cdc.is_open()
 
+    def isconnected(self):
+        # A UART does not know whether there is a computer at the other end
+        return bool(_uart) or self._cdc_open()
+
     def any(self):
-        if not self.isconnected():
+        if _uart and _uart.any():
+            return 1
+        if not self._cdc_open():
             return 0
         return 1 if _usb_cdc.ioctl(_MP_STREAM_POLL, _MP_STREAM_POLL_RD) else 0
 
     def read(self, nbytes=-1):
-        if not self.isconnected():
+        global _reply_uart
+        if _uart and _uart.any():
+            _reply_uart = True
+            return _uart.read() if nbytes < 0 else _uart.read(nbytes)
+        if not self._cdc_open():
             return None
-        return _usb_cdc.read(nbytes)
+        res = _usb_cdc.read(nbytes)
+        if res:
+            _reply_uart = False
+        return res
 
     def readline(self):
         return self.read()
@@ -398,7 +437,8 @@ class USB_VCP:
     def write(self, data):
         if isinstance(data, str):
             data = data.encode()
-        if not self.isconnected():
+        port = _uart if _uart and _reply_uart else _usb_cdc
+        if port is _usb_cdc and not self._cdc_open():
             return len(data)
         # Com timeout=0 o CDC escreve so o que cabe no buffer; o Specter espera
         # que o write entregue tudo, entao repetimos ate o host ler.
@@ -406,7 +446,7 @@ class USB_VCP:
         sent = 0
         start = time.ticks_ms()
         while sent < len(data):
-            n = _usb_cdc.write(mv[sent:])
+            n = port.write(mv[sent:])
             sent += n or 0
             if sent < len(data):
                 if time.ticks_diff(time.ticks_ms(), start) > _USB_WRITE_TIMEOUT_MS:
@@ -421,6 +461,10 @@ def usb_mode(*args):
     if not args:
         return _usb_mode
     mode = args[0]
+    if mode and "VCP" in mode:
+        _uart_open()
+    else:
+        _uart_close()
     import usb.device
 
     device = usb.device.get()
@@ -484,14 +528,26 @@ class SDCard:
         # Sem pino de card-detect nesta placa: presenca e "o cartao responde".
         # info() responde de cache depois da primeira inicializacao, entao
         # sozinho nao percebe um cartao removido; ler o bloco 0 percebe.
+        #
+        # An open driver may still refer to a card that has been taken out.
+        # If the probe fails on it, close it and try once more with a new one:
+        # a card that was put back in needs to be initialised again.
+        was_open = self._sd is not None
+        return self._answers() or (was_open and self._answers())
+
+    def _answers(self):
+        """Read block 0; close the driver if the card does not answer"""
         try:
             sd = self._open()
             sd.info()
-            sd.readblocks(0, self._probe)
-            return True
+            # readblocks() does not raise on a failed read: it returns 0 when
+            # the read worked and a negative errno when it did not
+            if sd.readblocks(0, self._probe) == 0:
+                return True
         except Exception:
-            self._close()
-            return False
+            pass
+        self._close()
+        return False
 
     def power(self, state):
         if not state:

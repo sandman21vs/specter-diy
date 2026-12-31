@@ -16,3 +16,10 @@ from .test_nfc_smartcard import *
 from .test_nfc_mfrc522 import *
 from .test_nfc_pn532 import *
 from .test_keystore import *
+from .test_qrencoder import *
+from .test_card_errors import *
+from .test_fingerprint import *
+from .test_sdcard_present import *
+from .test_esp32p4_usb_ports import *
+from .test_address_search import *
+from .test_entropy import *

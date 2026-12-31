@@ -1,0 +1,102 @@
+name: Nightly
+
+# Builds the main branch every time something is merged into it, and offers the
+# result as "Nightly" in the web flasher. Changes that do not reach the firmware
+# are skipped.
+
+on:
+  push:
+    branches: [esp32-p4-port]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "ports/esp32p4/docs-site/**"
+      - "ports/esp32p4/flasher/**"
+      - ".github/ISSUE_TEMPLATE/**"
+  workflow_dispatch:
+  # only builds, to check changes to the nightly itself
+  pull_request:
+    paths:
+      - .github/workflows/nightly.yml
+      - ports/esp32p4/tools/publish-nightly.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  # when several changes come in a row, only the newest one is worth building
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  name:
+    name: Name of the build
+    # An open pull request from the main branch itself would build every merge a
+    # second time. The jobs that need this one are skipped with it.
+    if: github.head_ref != github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    outputs:
+      name: ${{ steps.name.outputs.name }}
+    steps:
+      - id: name
+        run: echo "name=nightly-$(date -u +%Y%m%d)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+  tests:
+    if: github.head_ref != github.event.repository.default_branch
+    uses: ./.github/workflows/test.yml
+
+  firmware:
+    name: Firmware (chip ${{ matrix.chip }})
+    needs: name
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        include:
+          - chip: v1.x
+            rev3: "0"
+          - chip: v3.x
+            rev3: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Prepare the build environment
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build libusb-1.0-0
+          ports/esp32p4/tools/setup.sh
+      - name: Build and package
+        env:
+          P4_REV3: ${{ matrix.rev3 }}
+        run: ports/esp32p4/tools/build.sh package "${{ needs.name.outputs.name }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nightly-${{ matrix.chip }}
+          path: ports/esp32p4/deps/specter-diy-wave_43*-nightly-*.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish to the web flasher
+    needs: [name, tests, firmware]
+    if: github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    # the only job that can write, and it does not run any of the build
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: nightly
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ports/esp32p4/tools/publish-nightly.sh nightly "${{ needs.name.outputs.name }}"
+          # a push made with the token of a workflow does not rebuild the site
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"

@@ -13,6 +13,9 @@ keystore.
 </p>
 <p align="center"><sub>Photos: <a href="https://www.waveshare.com/esp32-p4-wifi6-touch-lcd-4.3.htm">Waveshare</a>.</sub></p>
 
+**[User guide](https://sandman21vs.github.io/specter-diy/docs/)** ·
+**[Web flasher](https://sandman21vs.github.io/specter-diy/)**
+
 > [!WARNING]
 > **Work in progress. Do not use with real funds.** The firmware is built in a
 > development profile: no Secure Boot, no flash encryption, no eFuses burned.
@@ -32,6 +35,7 @@ Every item below was tested on the board.
 | OV5647 camera over MIPI-CSI, QR scanning | working, ~11 scans/s |
 | microSD (MBR + FAT32) | working |
 | USB with Specter Desktop / HWI (native USB port) | working |
+| The same over the UART port | working in the packaged builds, but Specter Desktop does not look for the device there yet |
 | Battery level | working, three states |
 | Smartcard keystore, with the [SEC1210 hat](#smartcard-hat-optional) | working |
 | Key backup on NFC cards, with the [M5Stack RFID Unit 2](#nfc-card-reader-optional-experimental) | working, **experimental** |
@@ -43,6 +47,8 @@ Every item below was tested on the board.
 | Hardware random number generator | working |
 | ESP32-C6 radio | held in reset (airgapped by design) |
 | Secure boot / flash encryption / secure wipe | **not implemented** |
+| MicroPython console on the UART port | off in the packaged builds, open in [development builds](#serial-console-optional). Releases up to v0.1.0-alpha.12 still have it |
+| USB JTAG debugger of the chip | off in the packaged builds once the firmware starts. No eFuse is burnt, so it is back in download mode |
 
 ## What you need
 
@@ -142,6 +148,33 @@ If the card is not found, copy
 and run it from the serial console. It says which step fails: the reader, the
 card, the ATR or the command exchange. If the reader does not answer, the two
 wires are most likely swapped.
+
+### Turning the hat off with the board (optional)
+
+The hat's 5 V comes from before the board's POWER button. On a battery, the
+hat stays powered with the board switched off: the chip takes about 4.5 mA
+(measured) and the LED about 4 mA more (calculated). Until this is changed in
+the hat itself, two small changes with a soldering iron avoid it, with no new
+parts:
+
+1. Unplug the battery and USB, and take the hat off the board.
+2. **R46:** lift the end that faces away from C45 and wire it to header pin 17
+   (3V3). Pin 1 is the same 3V3. Leave the end next to C45 soldered.
+3. **R38:** remove it. The LED on the hat no longer lights up.
+4. The pad left bare under R46 still carries 5 V. Before powering up, check with
+   a multimeter that it does not touch the lifted end, and that 3V3 and 5V are
+   not shorted.
+
+![R46 with its left end lifted and wired to header pin 17 (3V3), and R38, next to the LED, removed](docs/pictures/esp32p4/smartcard-hat-standby.jpg)
+
+R46 holds the reset of the SEC1210. The 3V3 goes away when the board is switched
+off, the reset goes low and the chip sleeps, at 1 µA or less according to its
+datasheet. The chip itself still runs on 5 V.
+
+I tested this on a V1.0.8: the reader works with R46 on 3V3, and with R46 tied
+to ground the current dropped to zero on my multimeter. On the board, switched
+off with the POWER button, I got the same result. V1.0.9 has both resistors in
+the same place, but I have not tried it there, nor on a Raspberry Pi. The board's own 5 V supply stays on either way and still uses some battery.
 
 ## Smartcard over NFC (experimental)
 
@@ -541,6 +574,15 @@ build again.
 
 ### Serial console (optional)
 
+Only development builds have it, the ones `build.sh` makes by default. The zips
+of the releases and the web flasher come from `build.sh package`, which leaves
+the console out. To try such a build from source, use `P4_RELEASE=1`:
+
+```bash
+P4_RELEASE=1 ports/esp32p4/tools/build.sh
+P4_RELEASE=1 ports/esp32p4/tools/build.sh flash
+```
+
 For the MicroPython REPL and the on-board hardware tests:
 
 ```bash
@@ -549,6 +591,20 @@ mpremote
 ```
 
 The hardware tests live in [`ports/esp32p4/`](./ports/esp32p4) (`test_*.py`).
+
+## 3D-printed case
+
+<p align="center">
+  <a href="https://youtu.be/rR5Lh6tmeSI"><img src="docs/pictures/esp32p4/specter2-teaser.gif" alt="Teaser of the Specter 2 case: it opens up in the air, the ESP32-P4 lands on the board, and the finished device turns around" width="540"></a>
+</p>
+<p align="center"><b><a href="https://youtu.be/rR5Lh6tmeSI">Watch the video on YouTube</a></b></p>
+
+A case for the board with the smartcard hat, a battery and an optional NFC
+reader. Print it, put it together, build your own Specter.
+
+**[Case files and instructions](docs/enclosures/specter2-smartcard/README.md)**:
+one 3MF with all the parts, STEP and SolidCraft files, and a step-by-step
+[assembly guide](docs/enclosures/specter2-smartcard/ASSEMBLY.md).
 
 ## How the port works
 
