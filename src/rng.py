@@ -2,17 +2,26 @@
 # if os.urandom is available - entropy goes from hardware TRNG
 # in simulator just use /dev/urandom
 import hashlib
+import sys
 from errors import BaseError
 
 entropy_pool = b"7" * 64
+# set by the GUI when a touch was mixed into the pool
+touched = False
 
-try:
-    from os import urandom as get_trng_bytes
-except:
+if sys.platform == "esp32":
+    # os.urandom() exists here too, but the main entropy source of the chip is
+    # off when it runs. No fallback to it: without p4board.random() the
+    # firmware must not start.
+    from p4board import random as get_trng_bytes
+else:
+    try:
+        from os import urandom as get_trng_bytes
+    except:
 
-    def get_trng_bytes(nbytes):
-        with open("/dev/urandom", "rb") as f:
-            return f.read(nbytes)
+        def get_trng_bytes(nbytes):
+            with open("/dev/urandom", "rb") as f:
+                return f.read(nbytes)
 
 
 class RNGError(BaseError):

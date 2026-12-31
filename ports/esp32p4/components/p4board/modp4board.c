@@ -159,6 +159,34 @@ static mp_obj_t p4board_i2c_readfrom_fn(mp_obj_t address_in, mp_obj_t size_in) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(p4board_i2c_readfrom_obj, p4board_i2c_readfrom_fn);
 
+static mp_obj_t p4board_random_fn(mp_obj_t size_in) {
+    mp_int_t size = mp_obj_get_int(size_in);
+    if (size < 0) {
+        mp_raise_ValueError(NULL);
+    }
+    vstr_t data;
+    vstr_init_len(&data, size);
+    esp_err_t result = p4board_random((uint8_t *)data.buf, size);
+    if (result != ESP_OK) {
+        vstr_clear(&data);
+        check(result, "entropy source");
+    }
+    return mp_obj_new_bytes_from_vstr(&data);
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(p4board_random_obj, p4board_random_fn);
+
+/* Fills a buffer with 16-bit samples of both microphones. */
+static mp_obj_t p4board_mic_fn(mp_obj_t data_in) {
+    mp_buffer_info_t data;
+    mp_get_buffer_raise(data_in, &data, MP_BUFFER_WRITE);
+    if (data.len == 0 || data.len % 4 != 0) {
+        mp_raise_ValueError(NULL);
+    }
+    check(p4board_mic(data.buf, data.len), "microphone");
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(p4board_mic_obj, p4board_mic_fn);
+
 static const mp_rom_map_elem_t p4board_module_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR___name__),      MP_ROM_QSTR(MP_QSTR_p4board) },
     { MP_ROM_QSTR(MP_QSTR_init),          MP_ROM_PTR(&p4board_init_obj) },
@@ -170,6 +198,8 @@ static const mp_rom_map_elem_t p4board_module_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_flush),         MP_ROM_PTR(&p4board_flush_obj) },
     { MP_ROM_QSTR(MP_QSTR_touch),         MP_ROM_PTR(&p4board_touch_obj) },
     { MP_ROM_QSTR(MP_QSTR_touch_address), MP_ROM_PTR(&p4board_touch_address_obj) },
+    { MP_ROM_QSTR(MP_QSTR_random),        MP_ROM_PTR(&p4board_random_obj) },
+    { MP_ROM_QSTR(MP_QSTR_mic),           MP_ROM_PTR(&p4board_mic_obj) },
     { MP_ROM_QSTR(MP_QSTR_radio_off),     MP_ROM_PTR(&p4board_radio_off_obj) },
     { MP_ROM_QSTR(MP_QSTR_i2c_probe),     MP_ROM_PTR(&p4board_i2c_probe_obj) },
     { MP_ROM_QSTR(MP_QSTR_i2c_writeto),   MP_ROM_PTR(&p4board_i2c_writeto_obj) },

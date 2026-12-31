@@ -29,6 +29,7 @@ from gui.screens.mnemonic import MnemonicPrompt
 
 # small helper functions
 from helpers import gen_mnemonic, fix_mnemonic
+import entropy
 from errors import BaseError
 from keystore.core import KeyStoreUnavailable
 
@@ -296,7 +297,16 @@ class Specter:
 
         # process the menu button:
         if menuitem == 0:
-            mnemonic = await self.gui.new_mnemonic(gen_mnemonic, bip39.WORDLIST, fix_mnemonic)
+            # A picture is required if there is a camera that delivers one
+            if entropy.open_camera():
+                if not await self.gui.entropy_photo(entropy):
+                    entropy.close_camera()
+                    return
+            self.gui.show_loader(title="Collecting randomness...")
+            sources = entropy.collect(self.keystore)
+            mnemonic = await self.gui.new_mnemonic(
+                gen_mnemonic, bip39.WORDLIST, fix_mnemonic, sources
+            )
             if mnemonic is not None:
                 # load keys using mnemonic and empty password
                 return self.set_mnemonic(mnemonic, "")
