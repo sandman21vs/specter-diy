@@ -21,11 +21,25 @@ class SpecterGUI(AsyncGUI):
         await self.load_screen(scr)
         return await scr.result()
 
-    async def new_mnemonic(self, generator, wordlist, fix):
+    async def entropy_photo(self, entropy):
+        """
+        Shows what the camera sees until the user takes a picture.
+        Returns False if the user goes back.
+        """
+        from .screens.camera_photo import CameraPhotoScreen
+
+        scr = CameraPhotoScreen(entropy)
+        await self.load_screen(scr)
+        while scr.waiting:
+            scr.refresh()
+            await asyncio.sleep_ms(30)
+        return scr.get_value()
+
+    async def new_mnemonic(self, generator, wordlist, fix, sources=()):
         """
         Generates a new mnemonic and shows it on the screen
         """
-        scr = NewMnemonicScreen(generator, wordlist, fix)
+        scr = NewMnemonicScreen(generator, wordlist, fix, sources=sources)
         await self.load_screen(scr)
         return await scr.result()
 
@@ -49,7 +63,13 @@ class SpecterGUI(AsyncGUI):
         Shows progress screen and cancel button
         to cancel communication with the host
         """
-        scr = Progress(title, message, button_text="Cancel")
+        if getattr(getattr(host, "uart", None), "is_camera", False):
+            # Camera-based QR reader: show what the camera sees.
+            from .screens.camera_scan import CameraScanProgress
+
+            scr = CameraScanProgress(title, message, button_text="Cancel")
+        else:
+            scr = Progress(title, message, button_text="Cancel")
         await self.open_popup(scr)
         asyncio.create_task(self.coro(host, scr))
 
@@ -60,9 +80,12 @@ class SpecterGUI(AsyncGUI):
         - or host finishes processing
         Also updates progress screen
         """
+        # Wait for scanning to start (or user cancel)
+        while not host.in_progress and scr.waiting:
+            await asyncio.sleep_ms(10)
+        # Wait for scanning to finish (or user cancel)
         while host.in_progress and scr.waiting:
             await asyncio.sleep_ms(30)
-            scr.tick(5)
             scr.set_progress(host.progress)
         if host.in_progress:
             host.abort()

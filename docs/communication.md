@@ -10,7 +10,9 @@ To verify receiving address hardware wallet expects the following string:
 bitcoin:<address>?index=<index>
 ```
 
-Prefix `bitcoin:` is optional. Index should be the last index of the derivation path for one of existing wallet descriptors. 
+Prefix `bitcoin:` and index are optional. Without the index Specter goes through the first 100 receiving and change addresses of every wallet, and asks the user before it checks the next 100.
+
+Index should be the last index of the derivation path for one of existing wallet descriptors. 
 
 Specter tries to derive an address for descriptors of all existing wallets and displays the address on the screen if one of derived addresses matches.
 

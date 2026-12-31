@@ -10,12 +10,19 @@ class PinError(KeyStoreError):
     NAME = "PIN error"
 
 
+class KeyStoreUnavailable(KeyStoreError):
+    """Raised from init() when this keystore can not be used after all, so
+    the next one in line gets its turn"""
+
+
 class KeyStore:
     NAME = "Generic Keystore"
     NOTE = "Base class"
     COLOR = "FF9A00"
     path = None
     load_button = None
+    # why is_available() refused a storage that is there, None if it is not
+    problem = None
 
 
     @classmethod

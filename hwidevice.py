@@ -214,7 +214,7 @@ def enumerate(password=""):
     ports = [
         port.device
         for port in serial.tools.list_ports.comports()
-        if is_micropython(port)
+        if is_specter_port(port)
     ]
     for i in range(10):
         try:
@@ -253,6 +253,12 @@ def enumerate(password=""):
 
 def is_micropython(port):
     return "VID:PID=F055:" in port.hwid.upper()
+
+
+# CH343 USB-UART bridge, the UART connector of the ESP32-P4 board. Other boards
+# use it too: enumerate() lists only the ports that answer.
+def is_specter_port(port):
+    return is_micropython(port) or (port.vid, port.pid) == (0x1A86, 0x55D3)
 
 
 class SpecterBase:

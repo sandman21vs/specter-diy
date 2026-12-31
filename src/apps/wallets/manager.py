@@ -1,5 +1,6 @@
 from app import BaseApp
 from gui.screens import Menu, InputScreen, Prompt, TransactionScreen
+from gui.common import format_addr
 from .screens import WalletScreen, ConfirmWalletScreen
 
 import platform
@@ -9,19 +10,19 @@ from embit import script, bip32, compact
 from embit.psbt import DerivationPath, CompressMode
 from embit.psbtview import PSBTView, read_write, PSBTError
 from embit.networks import NETWORKS
-from embit.transaction import SIGHASH
+from embit.transaction import SIGHASH, TransactionError
 from .wallet import WalletError, Wallet
 from .commands import DELETE, EDIT
 from io import BytesIO
 from bcur import bcur_decode_stream
-from helpers import a2b_base64_stream, b2a_base64_stream
+from helpers import a2b_base64_stream, b2a_base64_stream, format_btc
 import gc
 import json
 
 SIGN_PSBT = 0x01
 ADD_WALLET = 0x02
 # verify address from address itself
-# and it's index
+# and it's index, if the QR code has it
 VERIFY_ADDRESS = 0x03
 # show address with certain
 # derivation path or descriptor
@@ -31,16 +32,25 @@ SIGN_BCUR = 0x05
 # list wallet names
 LIST_WALLETS = 0x06
 
+# addresses of every branch to check before asking to go on,
+# if the index is not known
+ADDRESS_SEARCH_STEP = 100
+# longer than any address, confidential Liquid ones included
+MAX_ADDRESS_LEN = 150
+
 BASE64_STREAM = 0x64
 RAW_STREAM = 0xFF
 
 SIGHASH_NAMES = {
+    SIGHASH.DEFAULT: "DEFAULT",
     SIGHASH.ALL: "ALL",
     SIGHASH.NONE: "NONE",
     SIGHASH.SINGLE: "SINGLE",
 }
-# add sighash | anyonecanpay
-for sh in list(SIGHASH_NAMES):
+# add sighash | anyonecanpay - only for ALL/NONE/SINGLE.
+# DEFAULT | ANYONECANPAY (0x80) is not a valid BIP341 sighash and must
+# not become an accepted value here.
+for sh in [SIGHASH.ALL, SIGHASH.NONE, SIGHASH.SINGLE]:
     SIGHASH_NAMES[sh | SIGHASH.ANYONECANPAY] = SIGHASH_NAMES[sh] + " | ANYONECANPAY"
 
 INVALID_CHANGE_METADATA_WARNING = (
@@ -73,6 +83,7 @@ class WalletManager(BaseApp):
     # supported networks
     Networks = NETWORKS
     DEFAULT_SIGHASH = SIGHASH.ALL
+    NET_SIGHASH = SIGHASH
 
     def __init__(self, path):
         self.root_path = path
@@ -94,10 +105,13 @@ class WalletManager(BaseApp):
         path += "/" + network
         platform.maybe_mkdir(path)
         self.path = path
+        default_path = self.path + "/0"
+        had_default = platform.file_exists(default_path + "/descriptor")
         self.wallets = self.load_wallets()
-        if self.wallets is None or len(self.wallets) == 0:
-            w = self.create_default_wallet(path=self.path + "/0")
-            self.wallets = [w]
+        # a missing one was deleted by the user, but a corrupt one has to come back
+        lost_default = had_default and not platform.file_exists(default_path + "/descriptor")
+        if not self.wallets or lost_default:
+            self.wallets.insert(0, self.create_default_wallet(path=default_path))
 
     def get_address(self, psbtout):
         """Helper function to get an address for every output"""
@@ -163,11 +177,24 @@ class WalletManager(BaseApp):
             elif prefix == b"listwallets":
                 return LIST_WALLETS, stream
             else:
-                return None, None
+                # The first word can also be part of raw data: UR:BYTES with a
+                # space in the payload, or a wallet name ("My wallet&wsh(...").
+                # Anything else is a command for another app, even if its
+                # arguments happen to look like a descriptor.
+                stream.seek(0)
+                head = stream.read(40)
+                stream.seek(0)
+                if not head.startswith(b"UR:BYTES/") and not any(
+                    b"&" + fn in head for fn in (b"wsh(", b"sh(", b"tr(", b"wpkh(", b"pkh(")
+                ):
+                    return None, None
         # if not - we get data any without prefix
         # trying to detect type:
         # probably base64-encoded PSBT
         data = stream.read(40)
+        # wallet json, the compatibility app converts it to addwallet
+        if data[:1] == b"{":
+            return None, None
         if data[:9] == b"UR:BYTES/":
             # rewind
             stream.seek(0)
@@ -200,8 +227,38 @@ class WalletManager(BaseApp):
             else:
                 stream.seek(0)
             return VERIFY_ADDRESS, stream
+        # only the address, that is what most wallets show
+        stream.seek(0)
+        if self.is_address(stream.read(MAX_ADDRESS_LEN + 1)):
+            stream.seek(0)
+            return VERIFY_ADDRESS, stream
 
         return None, None
+
+    def is_address(self, data):
+        """Checks if the data is an address and nothing else"""
+        if len(data) > MAX_ADDRESS_LEN:
+            return False
+        try:
+            return self.decode_address(self.normalize_address(data.decode())) is not None
+        except Exception:
+            return False
+
+    def normalize_address(self, addr):
+        """QR codes often have bech32 addresses in upper case"""
+        addr = addr.strip()
+        # base58 always has both, except for a freak address, which stays valid
+        # only as it is
+        if addr == addr.upper() and self.is_bech32(addr.lower()):
+            return addr.lower()
+        return addr
+
+    def is_bech32(self, addr):
+        return any(addr.startswith(net["bech32"] + "1") for net in self.Networks.values())
+
+    def decode_address(self, addr):
+        """Returns script pubkey of the address of any network"""
+        return script.address_to_scriptpubkey(addr)
 
     async def process_host_command(self, stream, show_screen):
         platform.delete_recursively(self.tempdir)
@@ -259,18 +316,25 @@ class WalletManager(BaseApp):
             return bool(confirm)
         elif cmd == VERIFY_ADDRESS:
             data = stream.read().decode().replace("bitcoin:", "")
-            # should be of the form addr?index=N or similar
-            if "index=" not in data or "?" not in data:
-                raise WalletError("Can't verify address with unknown index")
-            addr, rest = data.split("?")
-            args = rest.split("&")
+            # addr?index=N or similar, or only the address
+            arr = data.split("?")
+            addr = self.normalize_address(arr[0])
             idx = None
-            for arg in args:
+            for arg in "&".join(arr[1:]).split("&"):
                 if arg.startswith("index="):
                     idx = int(arg[6:])
                     break
-            w, _ = self.find_wallet_from_address(addr, index=idx)
-            await show_screen(WalletScreen(w, self.network, idx))
+            branch_idx = 0
+            if idx is not None:
+                w, _ = self.find_wallet_from_address(addr, index=idx)
+            else:
+                res = await self.search_address(addr, show_screen)
+                if res is None:
+                    return False
+                w, idx, branch_idx = res
+            await show_screen(
+                WalletScreen(w, self.network, idx, branch_index=branch_idx)
+            )
             return True
         elif cmd == DERIVE_ADDRESS:
             arr = stream.read().split(b" ")
@@ -317,6 +381,7 @@ class WalletManager(BaseApp):
         # now we can work with copletely filled psbt:
         with open(self.tempdir + "/filled_psbt", "rb") as f:
             psbtv = self.PSBTViewClass.view(f, compress=True)
+            self.check_sighash_single(psbtv)
 
             # ask user for everything, if None is returned - user cancelled at some point
             options = await self.confirm_transaction(wallets, meta, show_screen)
@@ -377,7 +442,7 @@ class WalletManager(BaseApp):
             else:
                 name = w.name
             amount = wallets[w].get("amount", 0)
-            spends.append('%.8f %s\nfrom "%s"' % (amount / 1e8, unit, name))
+            spends.append('%s %s\nfrom "%s"' % (format_btc(amount), unit, name))
         title = "Inputs:\n" + "\n".join(spends)
         return await show_screen(TransactionScreen(title, meta))
 
@@ -626,6 +691,20 @@ class WalletManager(BaseApp):
             raise WalletError("Unknown sighash type: %d!" % sighash)
         return { "name": SIGHASH_NAMES[sighash], "warning": "" }
 
+    def default_sighash(self, inp):
+        """
+        Sighash to use for an input that carries no explicit
+        PSBT_IN_SIGHASH_TYPE and no user-forced sighash.
+
+        Taproot inputs default to SIGHASH_DEFAULT (0x00), which produces a
+        64-byte Schnorr signature with no trailing sighash byte (BIP341).
+        Everything else keeps the manager-wide default (SIGHASH_ALL for
+        Bitcoin, ALL | RANGEPROOF for Liquid).
+        """
+        if getattr(inp, "is_taproot", False):
+            return SIGHASH.DEFAULT
+        return self.DEFAULT_SIGHASH
+
     async def confirm_sighashes(self, meta, show_screen):
         """
         Checks if custom sighashes are used, warns the user and asks for confirmation.
@@ -635,8 +714,13 @@ class WalletManager(BaseApp):
         - False - interrupt signing process (user cancel)
         """
         sighash_name = self.get_sighash_info(self.DEFAULT_SIGHASH)["name"]
-        # check if there are any custom sighashes
-        used_custom_sighashes = any([inp.get("sighash", sighash_name) != sighash_name for inp in meta["inputs"]])
+        # preprocess_psbt() already compared every input against its own
+        # per-input default (self.default_sighash(inp)) and only set
+        # metainp["sighash"] when it differs. So a taproot input carrying
+        # an explicit SIGHASH_ALL is "custom" here even though ALL is the
+        # manager-wide default - comparing against a single global name
+        # would silently miss it.
+        used_custom_sighashes = any(["sighash" in inp for inp in meta["inputs"]])
 
         # no custom sighashes - just continue
         if not used_custom_sighashes:
@@ -644,13 +728,17 @@ class WalletManager(BaseApp):
 
         # ask the user if they want to sign in case of non-default sighashes
         custom_sighashes = [
-                ("Input %d: %s" % (i, inp.get("sighash", sighash_name)))
+                ("Input %d: %s" % (i, inp["sighash"]))
                 for (i, inp) in enumerate(meta["inputs"])
-                if inp.get("sighash", sighash_name) != sighash_name
+                if "sighash" in inp
         ]
+        has_default_compatible_input = any(
+            inp.get("sighash", sighash_name) == sighash_name
+            for inp in meta["inputs"]
+        )
         canceltxt = (
             ("Only sign %s" % sighash_name)
-            if len(custom_sighashes) != len(meta["inputs"])
+            if has_default_compatible_input
             else "Cancel"
         )
         confirm = await show_screen(Prompt("Warning!",
@@ -661,10 +749,7 @@ class WalletManager(BaseApp):
             # we set sighash to None
             # if we want to use whatever sighash is provided in input
             return None
-        # if we are forced to use default sighash - check
-        # that not all inputs have custom sighashes
-        if len(custom_sighashes) == len(meta["inputs"]):
-            # nothing to sign
+        if not has_default_compatible_input:
             return False
         return self.DEFAULT_SIGHASH
 
@@ -736,15 +821,29 @@ class WalletManager(BaseApp):
                     if f[0].isdigit() and f[1] == 0x4000
                 ]
             )
-            return [self.load_wallet(self.path + ("/%d" % wid)) for wid in wallet_ids]
         except:
             return []
+        wallets = []
+        for wid in wallet_ids:
+            path = self.path + ("/%d" % wid)
+            try:
+                wallets.append(self.load_wallet(path))
+            except MemoryError:
+                raise
+            except Exception as e:
+                # isolate a corrupt wallet folder: load_wallet already deleted
+                # it - skip it and keep the rest instead of losing every wallet
+                print("Failed to load wallet %d, skipping: %s" % (wid, e))
+        return wallets
 
     def load_wallet(self, path):
         """Loads a wallet with particular id"""
         try:
             # pass path and key for verification
             return self.WalletClass.from_path(path, self.keystore)
+        except MemoryError:
+            # says nothing about the wallet, it has to stay
+            raise
         except Exception as e:
             # if we failed to load -> delete folder and throw an error
             platform.delete_recursively(path, include_self=True)
@@ -823,6 +922,72 @@ class WalletManager(BaseApp):
                         return w, (idx, branch_idx)
         raise WalletError("Can't find wallet owning address %s" % addr)
 
+    def is_current_network(self, addr, sc):
+        return sc.address(self.Networks[self.network]) == addr
+
+    def is_wallet_address(self, addr, w, idx, branch_idx):
+        a, _ = w.get_address(idx, self.network, branch_idx)
+        return a == addr
+
+    async def search_address(self, addr, show_screen):
+        """
+        Looks for an address without knowing its index.
+        Returns the wallet, the index and the branch, or None if the user stops.
+        """
+        try:
+            sc = self.decode_address(addr)
+        except Exception:
+            sc = None
+        if sc is None:
+            raise WalletError("Invalid address:\n\n%s" % addr)
+        if not self.is_current_network(addr, sc):
+            raise WalletError(
+                "This address is not from the %s network:\n\n%s"
+                % (self.Networks[self.network]["name"], addr)
+            )
+        # other wallets can't have it, no need to go through their addresses
+        wallets = [
+            w for w in self.wallets
+            if w.get_descriptor(0)[0].script_pubkey().script_type() == sc.script_type()
+        ]
+        if not wallets:
+            raise WalletError(
+                "None of your wallets has addresses of this type:\n\n%s" % addr
+            )
+        start = 0
+        end = max([ADDRESS_SEARCH_STEP] + [gap for w in wallets for gap in w.gaps])
+        while True:
+            self.show_loader(
+                text="Checking addresses %d to %d of your wallets." % (start, end - 1),
+                title="Looking for the address...",
+            )
+            for w in wallets:
+                # without a wildcard all addresses are the same
+                last = end if w.descriptor.is_wildcard else min(end, 1)
+                for branch_idx in range(w.descriptor.num_branches):
+                    for idx in range(start, last):
+                        # comparing scripts is faster, but the same script has
+                        # another address on another network
+                        if w.script_pubkey((branch_idx, idx))[0] == sc and (
+                            self.is_wallet_address(addr, w, idx, branch_idx)
+                        ):
+                            return w, idx, branch_idx
+                    gc.collect()
+            scr = Prompt(
+                "Address not found",
+                "%s\n\nThis is not one of the first %d receiving or change "
+                "addresses of your wallets on this network.\n\n"
+                "Check the next %d?" % (
+                    format_addr(addr, words=4), end, ADDRESS_SEARCH_STEP
+                ),
+                confirm_text="Check more",
+                cancel_text="Stop",
+            )
+            if not await show_screen(scr):
+                return None
+            start = end
+            end += ADDRESS_SEARCH_STEP
+
     def fill_zero_fingerprint(self, scope):
         """Blue Wallet hack - zeroes in fingerprint should be checked and replaced by our fingerprint"""
         for pub in scope.bip32_derivations:
@@ -895,7 +1060,7 @@ class WalletManager(BaseApp):
             inp.verify(ignore_missing=True)
 
             # check sighash in the input
-            if inp.sighash_type is not None and inp.sighash_type != self.DEFAULT_SIGHASH:
+            if inp.sighash_type is not None and inp.sighash_type != self.default_sighash(inp):
                 metainp["sighash"] = self.get_sighash_info(inp.sighash_type)["name"]
 
             self.fill_zero_fingerprint(inp)
@@ -1007,7 +1172,23 @@ class WalletManager(BaseApp):
             if warning not in warnings:
                 warnings.append(warning)
 
+    def check_sighash_single(self, psbtv, sighash=None):
+        # SINGLE must commit to an existing output, even with modifier flags.
+        for i in range(psbtv.num_outputs, psbtv.num_inputs):
+            for sh in (sighash, psbtv.input(i).sighash_type):
+                if sh is None:
+                    continue
+                try:
+                    base_sighash = self.NET_SIGHASH.check(sh)[0]
+                except TransactionError:
+                    raise WalletError("Unknown sighash type: %d!" % sh)
+                if base_sighash == self.NET_SIGHASH.SINGLE:
+                    raise WalletError(
+                        "SIGHASH_SINGLE requires a corresponding output (input %d)." % i
+                    )
+
     def sign_psbtview(self, psbtv, out_stream, wallets, sighash):
+        self.check_sighash_single(psbtv, sighash)
         for w in wallets:
             if w is None:
                 continue
@@ -1019,7 +1200,12 @@ class WalletManager(BaseApp):
             for i in range(psbtv.num_inputs):
                 self.show_loader(title="Signing input %d of %d" % (i+1, psbtv.num_inputs))
                 inp = psbtv.input(i)
-                inp_sighash = sighash or inp.sighash_type or self.DEFAULT_SIGHASH
+                if sighash is not None:
+                    inp_sighash = sighash
+                elif inp.sighash_type is not None:
+                    inp_sighash = inp.sighash_type
+                else:
+                    inp_sighash = self.default_sighash(inp)
                 for w in wallets:
                     if w is None:
                         continue

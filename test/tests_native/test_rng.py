@@ -1,5 +1,8 @@
+import importlib
 import random
 import sys
+import types
+import unittest
 
 if sys.implementation.name != "micropython":
     from native_support import setup_native_stubs
@@ -138,3 +141,22 @@ class RNGSanityCheckTest(TestCase):
         # an "unexpected error" traceback
         self.assertTrue(issubclass(rng.RNGError, BaseError))
         self.assertEqual(rng.RNGError.NAME, "RNG Error")
+
+    @unittest.skipIf(sys.implementation.name == "micropython", "sys.platform is read-only")
+    def test_esp32_never_falls_back_to_os_urandom(self):
+        # os.urandom() works on the ESP32-P4, but without its main entropy source
+        saved = sys.platform, sys.modules.pop("rng"), sys.modules.get("p4board")
+        board = types.ModuleType("p4board")
+        board.random = lambda nbytes: bytes(range(nbytes))
+        try:
+            sys.platform = "esp32"
+            sys.modules["p4board"] = board
+            self.assertIs(importlib.import_module("rng").get_trng_bytes, board.random)
+            del board.random, sys.modules["rng"]
+            with self.assertRaises(ImportError):
+                importlib.import_module("rng")
+        finally:
+            sys.platform, sys.modules["rng"] = saved[:2]
+            sys.modules.pop("p4board")
+            if saved[2] is not None:
+                sys.modules["p4board"] = saved[2]

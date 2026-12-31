@@ -1,7 +1,43 @@
 from unittest import TestCase
-from helpers import conv_time
+from helpers import conv_time, consteq, aead_encrypt, aead_decrypt, format_btc
 
 class HelpersTest(TestCase):
+    def test_consteq(self):
+        """consteq() must agree with regular equality on all these cases (L6)"""
+        self.assertTrue(consteq(b"", b""))
+        self.assertTrue(consteq(b"abcdef", b"abcdef"))
+        # mismatch in the first byte
+        self.assertFalse(consteq(b"abcdef", b"xbcdef"))
+        # mismatch in the last byte
+        self.assertFalse(consteq(b"abcdef", b"abcdex"))
+        # mismatch in the middle
+        self.assertFalse(consteq(b"abcdef", b"abXdef"))
+        # different lengths, same prefix
+        self.assertFalse(consteq(b"abc", b"abcd"))
+        self.assertFalse(consteq(b"abcd", b"abc"))
+        # different lengths, one empty
+        self.assertFalse(consteq(b"", b"a"))
+        self.assertFalse(consteq(b"a", b""))
+
+    def test_aead_roundtrip(self):
+        """Valid storage MAC still authenticates and decrypts (L6)"""
+        key = b"0" * 32
+        adata = b"associated-data"
+        plaintext = b"top secret mnemonic"
+        ct = aead_encrypt(key, adata, plaintext)
+        out_adata, out_plaintext = aead_decrypt(ct, key)
+        self.assertEqual(out_adata, adata)
+        self.assertEqual(out_plaintext, plaintext)
+
+    def test_aead_rejects_tampered_mac(self):
+        """A tampered/invalid storage MAC is still rejected (L6)"""
+        key = b"0" * 32
+        ct = aead_encrypt(key, b"ad", b"top secret mnemonic")
+        # flip the last bit of the MAC
+        tampered = ct[:-1] + bytes([ct[-1] ^ 0x01])
+        with self.assertRaises(Exception):
+            aead_decrypt(tampered, key)
+
     def test_conv_time(self):
         """Test conv_time function: used for converting nLocktime to human-readable timestamp"""
         self.assertEqual(conv_time(0), (1970, 1, 1, 0, 0, 0, 3, 1))
@@ -29,3 +65,18 @@ class HelpersTest(TestCase):
         # Test day after USA DST end on November 2nd 2026
         for hour in range(24):
             self.assertEqual(conv_time(1793577600 + hour * 3600), (2026, 11, 2, hour, 0, 0, 0, 306))
+
+    def test_format_btc(self):
+        """Every satoshi is shown, also where single-precision floats round"""
+        for sat, text in [
+            (0, "0.00000000"),
+            (1, "0.00000001"),
+            (99999999, "0.99999999"),
+            (100000000, "1.00000000"),
+            (6899999716, "68.99999716"),
+            (8999999858, "89.99999858"),
+            (2100000000000000, "21000000.00000000"),
+            (2099999999999999, "20999999.99999999"),
+            (-142, "-0.00000142"),
+        ]:
+            self.assertEqual(format_btc(sat), text)

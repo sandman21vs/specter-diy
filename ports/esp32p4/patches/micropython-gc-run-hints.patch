@@ -1,0 +1,124 @@
+py/gc: Remember where to look for a free run of each size.
+
+gc_alloc() only remembers where the free space starts for allocations of one
+block. Anything larger scans the allocation table from there, every time. On
+the ESP32-P4 the table is in PSRAM and an allocation of 200 bytes took 245 us,
+against 7 us for one block. LVGL allocates from this heap for everything it
+draws, so this was most of the time of a frame.
+
+Keep a lower bound for each size. The block that is chosen is the same.
+diff --git a/py/gc.c b/py/gc.c
+index a75d26eca..af5416d73 100644
+--- a/py/gc.c
++++ b/py/gc.c
+@@ -142,6 +142,18 @@ static void gc_deal_with_stack_overflow(void);
+ static void gc_sweep_run_finalisers(void);
+ static void gc_sweep_free_blocks(void);
+ 
++// Blocks were freed, starting with this one: a free run may now start here, or
++// up to MICROPY_GC_RUN_HINTS blocks earlier if it joins a run that was too short
++// (a longer one was already covered by the hints).
++static void gc_lower_run_hints(mp_state_mem_area_t *area, size_t block) {
++    size_t atb = (block > MICROPY_GC_RUN_HINTS ? block - MICROPY_GC_RUN_HINTS : 0) / BLOCKS_PER_ATB;
++    for (size_t n = 0; n <= MICROPY_GC_RUN_HINTS; n++) {
++        if (area->gc_run_hint[n] > atb) {
++            area->gc_run_hint[n] = atb;
++        }
++    }
++}
++
+ // TODO waste less memory; currently requires that all entries in alloc_table have a corresponding block in pool
+ static void gc_setup_area(mp_state_mem_area_t *area, void *start, void *end) {
+     // calculate parameters for GC (T=total, A=alloc table, F=finaliser table, P=pool; all in bytes):
+@@ -202,6 +214,7 @@ static void gc_setup_area(mp_state_mem_area_t *area, void *start, void *end) {
+         );
+ 
+     area->gc_last_free_atb_index = 0;
++    memset(area->gc_run_hint, 0, sizeof(area->gc_run_hint));
+     area->gc_last_used_block = 0;
+ 
+     #if MICROPY_GC_SPLIT_HEAP
+@@ -610,6 +623,7 @@ void gc_collect_end(void) {
+     #endif
+     for (mp_state_mem_area_t *area = &MP_STATE_MEM(area); area != NULL; area = NEXT_AREA(area)) {
+         area->gc_last_free_atb_index = 0;
++        memset(area->gc_run_hint, 0, sizeof(area->gc_run_hint));
+     }
+     MP_STATE_THREAD(gc_lock_depth) &= ~GC_COLLECT_FLAG;
+     GC_EXIT();
+@@ -935,7 +949,9 @@ void *gc_alloc(size_t n_bytes, unsigned int alloc_flags) {
+         // look for a run of n_blocks available blocks
+         for (; area != NULL; area = NEXT_AREA(area), i = 0) {
+             n_free = 0;
+-            for (i = area->gc_last_free_atb_index; i < area->gc_alloc_table_byte_len; i++) {
++            // skip the part that is known to have no free run of this size
++            i = MAX(area->gc_last_free_atb_index, area->gc_run_hint[MIN(n_blocks, MICROPY_GC_RUN_HINTS)]);
++            for (; i < area->gc_alloc_table_byte_len; i++) {
+                 MICROPY_GC_HOOK_LOOP(i);
+                 byte a = area->gc_alloc_table_start[i];
+                 // *FORMAT-OFF*
+@@ -949,6 +965,9 @@ void *gc_alloc(size_t n_bytes, unsigned int alloc_flags) {
+             // No free blocks found on this heap. Mark this heap as
+             // filled, so we won't try to find free space here again until
+             // space is freed.
++            if (n_blocks <= MICROPY_GC_RUN_HINTS) {
++                area->gc_run_hint[n_blocks] = area->gc_alloc_table_byte_len;
++            }
+             #if MICROPY_GC_SPLIT_HEAP
+             if (n_blocks == 1) {
+                 area->gc_last_free_atb_index = (i + 1) / BLOCKS_PER_ATB; // or (size_t)-1
+@@ -991,6 +1010,11 @@ found:
+         area->gc_last_free_atb_index = (i + 1) / BLOCKS_PER_ATB;
+     }
+ 
++    // This was the first run of this size, the next one starts after it.
++    if (n_blocks <= MICROPY_GC_RUN_HINTS) {
++        area->gc_run_hint[n_blocks] = (end_block + 1) / BLOCKS_PER_ATB;
++    }
++
+     area->gc_last_used_block = MAX(area->gc_last_used_block, end_block);
+ 
+     // mark first block as used head
+@@ -1111,6 +1135,8 @@ void gc_free(void *ptr) {
+         area->gc_last_free_atb_index = block / BLOCKS_PER_ATB;
+     }
+ 
++    gc_lower_run_hints(area, block);
++
+     // free head and all of its tail blocks
+     do {
+         ATB_ANY_TO_FREE(area, block);
+@@ -1242,6 +1268,8 @@ void *gc_realloc(void *ptr_in, size_t n_bytes, bool allow_move) {
+             area->gc_last_free_atb_index = (block + new_blocks) / BLOCKS_PER_ATB;
+         }
+ 
++        gc_lower_run_hints(area, block + new_blocks);
++
+         GC_EXIT();
+ 
+         #if EXTENSIVE_HEAP_PROFILING
+diff --git a/py/mpstate.h b/py/mpstate.h
+index 733530920..ef19a5a83 100644
+--- a/py/mpstate.h
++++ b/py/mpstate.h
+@@ -100,6 +100,10 @@ typedef struct _mp_sched_item_t {
+ 
+ // This structure holds information about a single contiguous area of
+ // memory reserved for the memory manager.
++#ifndef MICROPY_GC_RUN_HINTS
++#define MICROPY_GC_RUN_HINTS (64)
++#endif
++
+ typedef struct _mp_state_mem_area_t {
+     #if MICROPY_GC_SPLIT_HEAP
+     struct _mp_state_mem_area_t *next;
+@@ -117,6 +121,9 @@ typedef struct _mp_state_mem_area_t {
+     byte *gc_pool_end;
+ 
+     size_t gc_last_free_atb_index;
++    // For each size in blocks up to MICROPY_GC_RUN_HINTS: no free run of that
++    // size starts before this index of the allocation table.
++    size_t gc_run_hint[MICROPY_GC_RUN_HINTS + 1];
+     size_t gc_last_used_block; // The block ID of the highest block allocated in the area
+ } mp_state_mem_area_t;
+ 

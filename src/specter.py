@@ -3,6 +3,7 @@ import gc
 import json
 from io import BytesIO
 import asyncio
+from binascii import hexlify
 
 from platform import (
     CriticalErrorWipeImmediately,
@@ -16,17 +17,21 @@ from platform import (
     get_firmware_boot_mode,
     get_flash_read_protection_status,
     get_flash_write_protection_status,
+    esp32,
 )
 from hosts import Host, HostError
 from app import BaseApp
 from embit import bip39
 from embit.liquid.networks import NETWORKS
+from gui.screens import Menu
 from gui.screens.settings import HostSettings
 from gui.screens.mnemonic import MnemonicPrompt
 
 # small helper functions
 from helpers import gen_mnemonic, fix_mnemonic
+import entropy
 from errors import BaseError
+from keystore.core import KeyStoreUnavailable
 
 
 class SpecterError(BaseError):
@@ -39,6 +44,8 @@ class Specter:
     It will then call the .setup() and .main() functions to display the GUI
     """
     SETTINGS_DIR = None
+    # problem of a card the user was already told about
+    _card_problem = None
     # global settings
     GLOBAL = {}
 
@@ -55,6 +62,8 @@ class Specter:
         self.gui = gui
         self.path = settings_path
         self.current_menu = self.initmenu
+        # main menu screen while it is open, it shows the key fingerprint
+        self._main_screen = None
         self.dev = False
         self.apps = apps
 
@@ -115,8 +124,9 @@ class Specter:
     def start(self):
         # register battery monitor (runs every 3 seconds)
         self.gui.set_battery_callback(get_battery_status, 3000)
-        # start the GUI
-        self.gui.start()
+        # start the GUI. On the ESP32-P4 LVGL only redraws what changed and keeps
+        # real time, so a shorter period gives smoother animations at no cost.
+        self.gui.start(rate=15 if esp32 else 30)
         # register coroutines for all hosts
         for host in self.hosts:
             host.start(self)
@@ -169,21 +179,43 @@ class Specter:
             # if none are available just wait for it
             # if keystore_cls is None:
             #     await asyncio.sleep_ms(50)
+        for keystore in self.keystores:
+            # there is a card, but it can not be used: do not go on with
+            # another storage without a word. Say it only once, this runs again
+            # when the storage chosen here bows out (NFC without a card).
+            if keystore is not keystore_cls and keystore.problem not in (
+                None, self._card_problem
+            ):
+                self._card_problem = keystore.problem
+                await self.gui.alert(
+                    "%s not used" % keystore.NAME,
+                    "\n\n%s\n\nRestart the device to try again."
+                    % keystore.problem,
+                    button_text="Continue without it",
+                )
         self.keystore = keystore_cls()
 
     async def setup(self):
         try:
-            # check if the user already selected the keystore class
-            if self.keystore is None:
-                await self.select_keystore()
+            while True:
+                # check if the user already selected the keystore class
+                if self.keystore is None:
+                    await self.select_keystore()
 
-            if self.keystore is not None:
-                self.load_network(self.path, self.network)
+                if self.keystore is not None:
+                    self.load_network(self.path, self.network)
 
-            # load secrets
-            await self.keystore.init(self.gui.show_screen(), self.gui.show_loader)
-            # unlock with PIN or set up the PIN code
-            await self.unlock()
+                try:
+                    # load secrets
+                    await self.keystore.init(self.gui.show_screen(), self.gui.show_loader)
+                    # unlock with PIN or set up the PIN code
+                    await self.unlock()
+                    break
+                except KeyStoreUnavailable:
+                    # this one bowed out: the next in line gets its turn
+                    skipped = type(self.keystore)
+                    self.keystores = [k for k in self.keystores if k is not skipped]
+                    self.keystore = None
         except Exception as e:
             next_fn = await self.handle_exception(e, self.setup)
             await next_fn()
@@ -257,13 +289,24 @@ class Specter:
         ]
         if self.keystore.is_key_saved and self.keystore.load_button:
             buttons.append((2, self.keystore.load_button))
+        if self.nfc_available():
+            buttons.append((778, "Load key from NFC card"))
         buttons += [(None, "Settings"), (3, "Device settings")]
         # wait for menu selection
         menuitem = await self.gui.menu(buttons)
 
         # process the menu button:
         if menuitem == 0:
-            mnemonic = await self.gui.new_mnemonic(gen_mnemonic, bip39.WORDLIST, fix_mnemonic)
+            # A picture is required if there is a camera that delivers one
+            if entropy.open_camera():
+                if not await self.gui.entropy_photo(entropy):
+                    entropy.close_camera()
+                    return
+            self.gui.show_loader(title="Collecting randomness...")
+            sources = entropy.collect(self.keystore)
+            mnemonic = await self.gui.new_mnemonic(
+                gen_mnemonic, bip39.WORDLIST, fix_mnemonic, sources
+            )
             if mnemonic is not None:
                 # load keys using mnemonic and empty password
                 return self.set_mnemonic(mnemonic, "")
@@ -287,6 +330,8 @@ class Specter:
             await self.update_devsettings()
         elif menuitem == 777:
             return await self.import_mnemonic()
+        elif menuitem == 778:
+            return await self.load_mnemonic_from_nfc()
         # lock device
         elif menuitem == 5:
             await self.lock()
@@ -325,6 +370,55 @@ class Specter:
             return
         return self.set_mnemonic(mnemonic, "")
 
+    def nfc_supported(self):
+        """True when this build has a driver for an NFC reader"""
+        try:
+            import nfc
+
+            return nfc.is_supported()
+        except Exception:
+            return False
+
+    def nfc_enabled(self):
+        """NFC is off until it is switched on in the communication settings"""
+        return bool(self.GLOBAL.get("nfc", {}).get("enabled", False))
+
+    def nfc_available(self):
+        """True when NFC is switched on and a reader is plugged in right now"""
+        if not self.nfc_enabled():
+            return False
+        try:
+            import nfc
+
+            return nfc.is_available()
+        except Exception:
+            return False
+
+    async def nfc_settings(self):
+        from nfc.settings import settings_menu
+
+        def save(enabled):
+            settings = dict(self.GLOBAL)
+            settings["nfc"] = {"enabled": enabled}
+            self.GLOBAL = settings
+            BaseApp.GLOBAL = settings
+            self.save_settings(settings)
+
+        from keystore import nfccard
+
+        await settings_menu(
+            self.gui, self.nfc_enabled(), save,
+            smartcard=(nfccard.is_enabled, nfccard.set_enabled),
+        )
+
+    async def load_mnemonic_from_nfc(self):
+        from nfc.seed import load_mnemonic
+
+        mnemonic = await load_mnemonic(self.gui)
+        if mnemonic is None:
+            return
+        return self.set_mnemonic(mnemonic, "")
+
     def set_mnemonic(self, mnemonic, password=""):
         self.keystore.set_mnemonic(mnemonic.strip(), password)
         self.init_apps()
@@ -359,8 +453,15 @@ class Specter:
         if hasattr(self.keystore, "lock"):
             buttons += [(2, "Lock device")]
         buttons += [(3, "Settings")]
+        # the title tells which key is loaded. Not a note below the title: it
+        # takes a line, and the last button would not fit on the screen.
+        scr = Menu(buttons, title=self._fingerprint_title())
+        self._main_screen = scr
         # wait for menu selection
-        menuitem = await self.gui.menu(buttons)
+        try:
+            menuitem = await self.gui.show_screen()(scr)
+        finally:
+            self._main_screen = None
 
         # process the menu button:
         # lock device
@@ -402,6 +503,8 @@ class Specter:
         buttons.append((2, "Enter passphrase"))
         if hasattr(self.keystore, "show_mnemonic"):
             buttons.append((3, "Show recovery phrase"))
+        if getattr(self.keystore, "mnemonic", None) and self.nfc_available():
+            buttons.append((7, "Save key to NFC card"))
         buttons.extend([(None, "Security"), (4, "Device settings")])  # delimiter
         buttons.extend([(None, "About"), (6, "About this device")])
         # wait for menu selection
@@ -430,6 +533,10 @@ class Specter:
             await self.select_network()
         elif menuitem == 6:
             await self.show_about()
+        elif menuitem == 7:
+            from nfc.seed import save_mnemonic
+
+            await save_mnemonic(self.gui, self.keystore.mnemonic)
         else:
             print(menuitem)
             raise SpecterError("Not implemented")
@@ -487,6 +594,8 @@ class Specter:
             for host in self.hosts
             if host.settings_button is not None
         ]
+        if self.nfc_supported():
+            buttons.append(("nfc", "NFC card reader"))
         while True:
             menuitem = await self.gui.menu(buttons,
                                       title="Communication settings",
@@ -495,6 +604,8 @@ class Specter:
             )
             if menuitem == 255:
                 return
+            elif menuitem == "nfc":
+                await self.nfc_settings()
             elif isinstance(menuitem, Host):
                 reboot_required = await menuitem.settings_menu(self.gui.show_screen(), self.keystore)
                 if reboot_required:
@@ -552,10 +663,9 @@ class Specter:
             return
         taproot, *_ = res
         # for now only experimental, can be extended
-        settings = {
-            "experimental": {
-                "taproot": taproot,
-            }
+        settings = dict(self.GLOBAL)
+        settings["experimental"] = {
+            "taproot": taproot,
         }
         self.GLOBAL = settings
         BaseApp.GLOBAL = settings
@@ -621,6 +731,9 @@ class Specter:
     def fingerprint(self):
         return self.keystore.fingerprint
 
+    def _fingerprint_title(self):
+        return "Fingerprint: %s" % hexlify(self.fingerprint).decode()
+
     def wipe(self):
         # TODO: wipe the smartcard as well?
         # platform.wipe
@@ -643,6 +756,14 @@ class Specter:
         # now keystore is unlocked - we can load hosts configs
         for host in self.hosts:
             host.load_settings(self.keystore)
+            # lock() disabled every host; mainmenu only re-enables the
+            # buttonless ones, so a button host (QR/SD) would stay disabled
+            # and its update_loop would stop pumping data - every later scan
+            # session would hang with a live preview but no decoded payloads.
+            # Re-enable it here. The buttonless ones (USB) have to wait for
+            # mainmenu: they must not get requests before a key is loaded.
+            if host.button:
+                await host.enable()
         settings = self.load_settings()
         self.GLOBAL = settings
         BaseApp.GLOBAL = settings
@@ -722,4 +843,7 @@ class Specter:
                 raise e
         finally:
             self.gui.hide_loader()
+            # a request over USB can load another key behind the main menu
+            if self._main_screen is not None:
+                self._main_screen.title.set_text(self._fingerprint_title())
         return res

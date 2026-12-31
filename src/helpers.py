@@ -22,6 +22,10 @@ def gen_mnemonic(num_words: int) -> str:
     """Generates a mnemonic with num_words"""
     if num_words < 12 or num_words > 24 or num_words % 3 != 0:
         raise RuntimeError("Invalid word count")
+    # On the ESP32-P4 one request was measured to bring about 115 bits of noise.
+    # These go into the pool, so that the chip alone is enough for 24 words.
+    for _ in range(4):
+        rng.get_random_bytes(32)
     return bip39.mnemonic_from_bytes(rng.get_random_bytes(num_words * 4 // 3))
 
 def fix_mnemonic(phrase):
@@ -34,6 +38,34 @@ def tagged_hash(tag: str, data: bytes) -> bytes:
     """BIP-Schnorr tag-specific key derivation"""
     hashtag = hashlib.sha256(tag.encode()).digest()
     return hashlib.sha256(hashtag + hashtag + data).digest()
+
+
+def consteq(a: bytes, b: bytes) -> bool:
+    """
+    Fixed-work comparison for MACs, HMACs and other fixed-length
+    authentication values. Plain `==`/`!=` on bytes can stop as soon as
+    a differing byte is found, so its timing can leak how many leading
+    bytes matched; for equal-length inputs this instead compares every
+    byte without an early exit that depends on where they differ. The
+    length check below is NOT constant-time and input length is not
+    treated as secret, so this is only appropriate where both inputs
+    have a fixed, public length (e.g. a 32-byte HMAC-SHA256 digest) -
+    do not use it to compare secret-dependent variable-length data.
+    Used because the MicroPython build on this device (custom C `hmac`
+    usermod) has no `hmac.compare_digest()`.
+
+    SECURITY: do not "simplify" the loop below back to `a == b` / `!=`,
+    and do not add an early `return False` inside the loop - either
+    change reintroduces the timing side channel this function exists
+    to remove. A test asserting equal() == equal() cannot catch that
+    regression, since both implementations return the same booleans.
+    """
+    if len(a) != len(b):
+        return False
+    result = 0
+    for x, y in zip(a, b):
+        result |= x ^ y
+    return result == 0
 
 
 def encrypt(plain: bytes, key: bytes) -> bytes:
@@ -93,7 +125,8 @@ def aead_decrypt(ciphertext: bytes, key: bytes) -> tuple:
 
     aes_key = tagged_hash("aes", key)
     hmac_key = tagged_hash("hmac", key)
-    if mac != hmac.new(hmac_key, ct, digestmod="sha256").digest():
+    # constant-time compare (L6) - do not replace with == / !=
+    if not consteq(mac, hmac.new(hmac_key, ct, digestmod="sha256").digest()):
         raise Exception("Invalid HMAC")
     b = BytesIO(ct)
     l = compact.read_from(b)
@@ -125,12 +158,30 @@ def load_apps(module="apps", whitelist=None, blacklist=None):
     return apps
 
 def a2b_base64_stream(sin, sout):
+    # Tolerate line-wrapped input (76-column base64 as produced by the
+    # `base64` CLI / desktop tools / phone apps — a realistic SD-host feeder
+    # for `sign cHNi…` PSBTs): drop whitespace and decode only complete
+    # 4-char groups, carrying the remainder between windows. Memory stays
+    # bounded (one window + 3 carry chars), the stream is never read whole.
     l = 0
+    buf = b""
     while True:
-        chunk = sin.read(64).strip() # 16 chunks 4 chars each
+        chunk = sin.read(64)
         if len(chunk) == 0:
+            # a tail that is not a full 4-char group is invalid base64: fail
+            # loudly instead of decoding a partial group silently
+            if len(buf) % 4 != 0:
+                raise ValueError("Invalid base64 length")
+            if len(buf) > 0:
+                l += sout.write(a2b_base64(buf))
             break
-        l += sout.write(a2b_base64(chunk))
+        # strip line wraps; the base64 alphabet contains no whitespace
+        buf += chunk.replace(b"\r", b"").replace(b"\n", b"") \
+            .replace(b" ", b"").replace(b"\t", b"")
+        n = len(buf) // 4 * 4
+        if n > 0:
+            l += sout.write(a2b_base64(buf[:n]))
+            buf = buf[n:]
     return l
 
 def b2a_base64_stream(sin, sout):
@@ -215,3 +266,16 @@ else:
     _conv_time = utime.gmtime if hasattr(utime, "gmtime") else utime.localtime
     def conv_time(t):
         return _conv_time(t - _UNIX_EPOCH_OFFSET)
+
+
+def format_btc(sat):
+    """Formats an amount in satoshi as BTC with 8 decimals.
+
+    Uses integer arithmetic only: with single-precision floats
+    (MicroPython on some ports) "%.8f" % (sat / 1e8) keeps about
+    7 significant digits, so 68.99999716 BTC was shown as 69.00000000.
+    """
+    sat = int(sat)
+    sign = "-" if sat < 0 else ""
+    sat = abs(sat)
+    return "%s%d.%08d" % (sign, sat // 100000000, sat % 100000000)
