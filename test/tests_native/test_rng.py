@@ -19,10 +19,13 @@ class RNGSanityCheckTest(TestCase):
     def setUp(self):
         self.original_get_trng_bytes = rng.get_trng_bytes
         self.original_entropy_pool = rng.entropy_pool
+        self.original_filled = rng._filled
+        rng._filled = True
 
     def tearDown(self):
         rng.get_trng_bytes = self.original_get_trng_bytes
         rng.entropy_pool = self.original_entropy_pool
+        rng._filled = self.original_filled
 
     def test_looks_dead_ignores_short_repeated_buffers(self):
         self.assertFalse(rng._looks_dead(b""))
@@ -121,9 +124,7 @@ class RNGSanityCheckTest(TestCase):
                 int(256 * (1 - (255 / 256) ** nbytes)),
             )
 
-    def test_get_random_bytes_checks_trng_on_the_raw_path(self):
-        # requests over 64 bytes return TRNG output directly, without mixing
-        # in the entropy pool, so the sanity check is the only defence there
+    def test_get_random_bytes_checks_trng_above_64_bytes(self):
         rng.get_trng_bytes = lambda nbytes: b"\x00" * nbytes
         try:
             rng.get_random_bytes(100)
@@ -132,9 +133,41 @@ class RNGSanityCheckTest(TestCase):
         else:
             self.fail("Expected RNGError for dead TRNG output above 64 bytes")
 
-    def test_get_random_bytes_returns_raw_trng_above_64_bytes(self):
+    def test_long_requests_never_return_raw_trng(self):
+        # somebody who gets these bytes must not be able to follow the pool
         rng.get_trng_bytes = lambda nbytes: bytes(range(nbytes))
-        self.assertEqual(rng.get_random_bytes(100), bytes(range(100)))
+        for nbytes in (65, 100, 128, 129, 1000):
+            data = rng.get_random_bytes(nbytes)
+            self.assertEqual(len(data), nbytes)
+            for i in range(0, nbytes, 64):
+                part = min(64, nbytes - i)
+                if part > 3:
+                    self.assertNotEqual(data[i:i + part], bytes(range(part)))
+        # the blocks differ although the generator repeats itself
+        data = rng.get_random_bytes(128)
+        self.assertNotEqual(data[:64], data[64:])
+
+    def test_pool_is_filled_before_the_first_bytes(self):
+        rng._filled = False
+        requests = []
+
+        def trng(nbytes):
+            requests.append(nbytes)
+            return bytes(range(nbytes))
+
+        rng.get_trng_bytes = trng
+        rng.get_random_bytes(32)
+        self.assertEqual(requests, [32] * 5)
+        rng.get_random_bytes(32)
+        self.assertEqual(requests, [32] * 6)
+
+    def test_a_dead_trng_does_not_count_as_filled(self):
+        rng._filled = False
+        rng.get_trng_bytes = lambda nbytes: b"\x00" * nbytes
+        for _ in range(2):
+            with self.assertRaises(rng.RNGError):
+                rng.get_random_bytes(1)
+        self.assertFalse(rng._filled)
 
     def test_rng_error_is_a_base_error(self):
         # BaseError subclasses get a readable alert in specter.py instead of

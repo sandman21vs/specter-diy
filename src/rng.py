@@ -8,6 +8,8 @@ from errors import BaseError
 entropy_pool = b"7" * 64
 # set by the GUI when a touch was mixed into the pool
 touched = False
+# the pool got its first bytes from the hardware
+_filled = False
 
 if sys.platform == "esp32":
     # os.urandom() exists here too, but the main entropy source of the chip is
@@ -100,21 +102,34 @@ def _looks_dead(data):
     return 2 * len(counts) < _expected_distinct(n)
 
 
-# assuming that entropy_pool has some real entropy
-# we can generate bytes using it as well
-def get_random_bytes(nbytes):
-    global entropy_pool
+def _read_trng(nbytes):
     d = get_trng_bytes(nbytes)
     if _looks_dead(d):
         raise RNGError("TRNG returned no entropy")
     feed(d)
-    # if more than 64 - just do trng
+    return d
+
+
+# assuming that entropy_pool has some real entropy
+# we can generate bytes using it as well
+def get_random_bytes(nbytes):
+    global _filled
+    if not _filled:
+        # The first secrets of a new device are made before any touch. One
+        # request to the ESP32-P4 was measured to bring about 115 bits of
+        # noise, so the pool gets more than 256 before anything is given out.
+        for _ in range(4):
+            _read_trng(32)
+        _filled = True
+    # never the bytes of the generator itself: they went into the pool too
     if nbytes > 64:
-        return d
-    else:
-        h = hashlib.sha512(entropy_pool)
-        h.update(d)
-        return h.digest()[:nbytes]
+        return b"".join(
+            [get_random_bytes(min(64, nbytes - i)) for i in range(0, nbytes, 64)]
+        )
+    d = _read_trng(nbytes)
+    h = hashlib.sha512(entropy_pool)
+    h.update(d)
+    return h.digest()[:nbytes]
 
 
 # we hash together entropy pool and data we got
