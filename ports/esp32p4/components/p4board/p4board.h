@@ -26,6 +26,10 @@ esp_err_t p4board_present_begin(const uint16_t *framebuffer);
 esp_err_t p4board_present_finish(void);
 esp_err_t p4board_flush(uint16_t y, uint16_t height);
 
+/* Random bytes, with the main entropy source on. ESP_ERR_INVALID_STATE when no
+ * noise arrives; buf must not be used then. */
+esp_err_t p4board_random(void *buf, size_t len);
+
 /* Touch */
 typedef struct {
     uint16_t x;
