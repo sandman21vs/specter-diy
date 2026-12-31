@@ -12,8 +12,23 @@
 #define MICROPY_BOARD_STARTUP p4board_startup
 void p4board_startup(void);
 
+#if SPECTER_RELEASE
+// Release build (P4_RELEASE=1): no console on any port. Whoever holds the cable
+// could otherwise stop the app and read the keys of an unlocked device.
+//   UART             the CH343 bridge, the connector marked UART
+//   USB Serial/JTAG  the full-speed USB port of the chip
+//   USB CDC          MicroPython's own port on the native USB. The Specter USB
+//                    port is not affected, lib/pyb.py creates it at run time.
+#define MICROPY_HW_ENABLE_UART_REPL    (0)
+#define MICROPY_HW_ESP_USB_SERIAL_JTAG (0)
+#define MICROPY_HW_USB_CDC             (0)
+// Restart when the app ends, there is no console to fall back to
+// (patches/micropython-no-console.patch).
+#define MICROPY_HW_NO_REPL             (1)
+#else
 // The REPL arrives over the on-board CH343 USB-UART bridge, not native USB.
 #define MICROPY_HW_ENABLE_UART_REPL (1)
+#endif
 
 // No radio. The P4 has none of its own; the companion ESP32-C6 is held in
 // reset by p4board.radio_off(). Leaving these off keeps the radio stacks out

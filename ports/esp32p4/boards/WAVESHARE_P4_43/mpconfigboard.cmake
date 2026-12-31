@@ -28,12 +28,20 @@ else()
     set(_P4_REV_SDKCONFIG boards/sdkconfig.p4_pre_rev3)
 endif()
 
+# P4_RELEASE=1: the build for users, without a console. See mpconfigboard.h for
+# the MicroPython side and sdkconfig.release for the ESP-IDF side.
+if(P4_RELEASE)
+    list(APPEND MICROPY_DEF_BOARD SPECTER_RELEASE=1)
+    set(_P4_RELEASE_SDKCONFIG ${CMAKE_CURRENT_LIST_DIR}/sdkconfig.release)
+endif()
+
 set(SDKCONFIG_DEFAULTS
     boards/sdkconfig.base
     boards/sdkconfig.p4
     ${_P4_REV_SDKCONFIG}
     ${CMAKE_CURRENT_LIST_DIR}/sdkconfig.board
     ${_P4_PARTITIONS_SDKCONFIG}
+    ${_P4_RELEASE_SDKCONFIG}
 )
 
 set(MICROPY_FROZEN_MANIFEST ${CMAKE_CURRENT_LIST_DIR}/manifest.py)

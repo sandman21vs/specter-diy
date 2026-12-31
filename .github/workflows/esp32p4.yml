@@ -24,10 +24,10 @@ jobs:
         include:
           - chip: v1.x
             rev3: "0"
-            dir: build-W43
+            dir: build-W43-release
           - chip: v3.x
             rev3: "1"
-            dir: build-W43-rev3
+            dir: build-W43-rev3-release
     env:
       P4_REV3: ${{ matrix.rev3 }}
       P4_RELEASE: "1"
@@ -54,6 +54,11 @@ jobs:
 
       - name: Build
         run: ports/esp32p4/tools/build.sh
+
+      - name: Check that the release has no console
+        run: |
+          . ports/esp32p4/tools/env.sh > /dev/null
+          ports/esp32p4/tools/check-release.sh "$MICROPYTHON_DIR/ports/esp32/${{ matrix.dir }}"
 
       - name: Check the image
         run: |

@@ -16,12 +16,12 @@ desativada, nenhum eFuse queimado.** Toda gravação é reversível.
 
 Lista do que ainda precisa ser feito:
 
-- [ ] **Desativar o console do MicroPython na porta UART.** Hoje ele existe em
-      todas as versões, inclusive nas publicadas. Quem conectar um cabo com a
-      placa destravada pode interromper o app, executar Python e chegar às
-      chaves na memória. Fica ligado por enquanto porque ajuda a diagnosticar
-      problemas. Quando for desativado, deve continuar disponível só em builds
-      de desenvolvimento.
+- [x] **Desativar o console do MicroPython na porta UART.** O `build.sh package`
+      gera a imagem sem console em nenhuma porta. As versões até a
+      v0.1.0-alpha.12 ainda têm o console: quem conectar um cabo com a placa
+      destravada pode interromper o app, executar Python e chegar às chaves na
+      memória. O build padrão do `build.sh` é de desenvolvimento e continua com
+      ele.
 - [ ] Ativar Secure Boot e flash encryption. Sem eles, quem tem a placa na mão
       pode ler a flash ou gravar outro firmware, com ou sem o console.
 

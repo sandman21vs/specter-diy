@@ -10,7 +10,8 @@
 |---|---|---|
 | Secure Boot | not enabled | someone with the board can install other firmware on it |
 | Flash encryption | not enabled | someone with the board can read its storage, saved keys included |
-| Console on the UART port | open | a computer on that port can control the device. Do not plug it into one you do not trust, least of all with a key loaded |
+| Console on the UART port | off, but still open up to v0.1.0-alpha.12 | in those versions a computer on that port can control the device. Do not plug it into one you do not trust, least of all with a key loaded |
+| USB JTAG debugger of the chip | off once the firmware starts, but still on up to v0.1.0-alpha.12 | it gives access to the memory. It is on again in download mode |
 | Firmware signatures | none | the zips have checksums, not signatures |
 
 The list of what has to change before real use is in the

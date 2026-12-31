@@ -5,7 +5,8 @@
 #   ports/esp32p4/tools/build.sh flash  [PORTA]   grava bootloader, particoes e app
 #   ports/esp32p4/tools/build.sh erase  [PORTA]   apaga a flash inteira
 #   ports/esp32p4/tools/build.sh clean            apaga o diretorio de build
-#   ports/esp32p4/tools/build.sh package [NOME]   compila e monta o zip do web flasher
+#   ports/esp32p4/tools/build.sh package [NOME]   compila a versao de release e
+#                                                 monta o zip do web flasher
 #
 # Sem PORTA, usa $PORT ou tenta detectar a ponte serial da placa.
 # Rode tools/setup.sh uma vez antes.
@@ -17,6 +18,11 @@
 #   P4_REV3=1 ports/esp32p4/tools/build.sh flash
 #
 # Cada familia compila no seu proprio diretorio (build-W43 / build-W43-rev3).
+#
+# Console: o build padrao e de desenvolvimento, com o REPL na porta UART. Com
+# P4_RELEASE=1 nenhuma porta tem console e um crash nao imprime a memoria; o
+# diretorio ganha o sufixo -release. O package compila sempre assim.
+#
 # Para saber a revisao: python -m esptool --chip esp32p4 -p PORTA flash_id
 # mostra "Chip is ESP32-P4 (revision v1.3)" ou v3.x.
 
@@ -33,6 +39,10 @@ else
   P4_REV3_FLAG=0
   ZIP_BOARD=wave_43
 fi
+# O pacote e o que chega aos usuarios: sempre a versao de release.
+[ "${1:-build}" = package ] && P4_RELEASE=1
+P4_RELEASE="${P4_RELEASE:-0}"
+[ "$P4_RELEASE" = "1" ] && BUILD_NAME="$BUILD_NAME-release"
 BUILD_DIR="$MICROPYTHON_DIR/ports/esp32/$BUILD_NAME"
 
 compile() {
@@ -44,6 +54,7 @@ compile() {
           -D USER_C_MODULES="$MP_USER_C_MODULES" \
           -D EXTRA_COMPONENT_DIRS="$MP_EXTRA_COMPONENTS" \
           -D P4_REV3="$P4_REV3_FLAG" \
+          -D P4_RELEASE="$P4_RELEASE" \
           -B "$BUILD_NAME" build)
 }
 
@@ -106,6 +117,7 @@ case "${1:-build}" in
     if grep -qa SPECTER-USB-DEBUG-BUILD "$BUILD_DIR/micropython.bin"; then
       echo "imagem compilada com depuracao pelo USB, nao empacoto" >&2; exit 1
     fi
+    "$P4_DIR/tools/check-release.sh" "$BUILD_DIR"
     STAGE="$(mktemp -d)"
     trap 'rm -rf "$STAGE"' EXIT
     cp "$BUILD_DIR/bootloader/bootloader.bin" "$STAGE/"
