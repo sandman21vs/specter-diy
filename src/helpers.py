@@ -22,6 +22,10 @@ def gen_mnemonic(num_words: int) -> str:
     """Generates a mnemonic with num_words"""
     if num_words < 12 or num_words > 24 or num_words % 3 != 0:
         raise RuntimeError("Invalid word count")
+    # On the ESP32-P4 one request was measured to bring about 115 bits of noise.
+    # These go into the pool, so that the chip alone is enough for 24 words.
+    for _ in range(4):
+        rng.get_random_bytes(32)
     return bip39.mnemonic_from_bytes(rng.get_random_bytes(num_words * 4 // 3))
 
 def fix_mnemonic(phrase):

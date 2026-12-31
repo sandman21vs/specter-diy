@@ -157,6 +157,25 @@ class EntropyTest(TestCase):
         with self.assertRaises(rng.RNGError):
             self.seed(noise(), noise(2, 32), b"touch")
 
+    def test_every_chip_answer_counts(self):
+        # one good answer of the five is enough, one dead answer stops the key
+        def answers(good, fill):
+            calls = []
+
+            def read(n):
+                calls.append(n)
+                return fill(n) if len(calls) == good else CHIP[:n]
+
+            rng.get_trng_bytes = read
+            seed = self.seed()
+            self.assertEqual(calls, [32] * 5)
+            return seed
+
+        for good in range(1, 6):
+            self.assertEqual(len({answers(good, os.urandom) for _ in range(20)}), 20)
+            with self.assertRaises(rng.RNGError):
+                answers(good, bytes)
+
     def test_camera_of_the_qr_scanner_stays_open(self):
         sys.modules["camera"] = camera = Camera(noise())
         camera.init()
