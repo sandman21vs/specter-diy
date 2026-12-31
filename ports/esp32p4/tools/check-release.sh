@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fails if the firmware in a build directory still has a console.
+# Fails if the firmware in a build directory still has a console or the USB JTAG.
 #
 #   ports/esp32p4/tools/check-release.sh BUILD_DIR
 #
@@ -24,5 +24,9 @@ for o in ESP_CONSOLE_NONE ESP_CONSOLE_SECONDARY_NONE ESP_SYSTEM_PANIC_SILENT_REB
     bad=1
   fi
 done
-[ "$bad" = 0 ] && echo "release check: no console"
+if grep -q "^CONFIG_USJ_ENABLE_USB_SERIAL_JTAG=y" "$1/sdkconfig"; then
+  echo "the USB Serial/JTAG debugger is on in the release firmware" >&2
+  bad=1
+fi
+[ "$bad" = 0 ] && echo "release check: no console, no USB JTAG"
 exit "$bad"

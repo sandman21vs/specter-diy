@@ -47,6 +47,7 @@ Every item below was tested on the board.
 | ESP32-C6 radio | held in reset (airgapped by design) |
 | Secure boot / flash encryption / secure wipe | **not implemented** |
 | MicroPython console on the UART port | off in the packaged builds, open in [development builds](#serial-console-optional). Releases up to v0.1.0-alpha.12 still have it |
+| USB JTAG debugger of the chip | off in the packaged builds once the firmware starts. No eFuse is burnt, so it is back in download mode |
 
 ## What you need
 

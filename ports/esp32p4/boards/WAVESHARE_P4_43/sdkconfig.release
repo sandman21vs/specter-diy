@@ -4,6 +4,11 @@
 CONFIG_ESP_CONSOLE_NONE=y
 CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
 
+# No debugger: the USB Serial/JTAG module of the chip gives full access to the
+# memory. This turns off its clock and its USB pins when the firmware starts. No
+# eFuse is burnt, so it is back in download mode.
+CONFIG_USJ_ENABLE_USB_SERIAL_JTAG=n
+
 # After a crash, restart without printing the registers and the stack: they may
 # hold parts of a key.
 CONFIG_ESP_SYSTEM_PANIC_SILENT_REBOOT=y
