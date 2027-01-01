@@ -415,7 +415,7 @@ imports (`stm` não existe), `/flash` e `/qspi` como diretórios do sistema de
 arquivos interno, modo de boot pela partição em execução, e `usb_connected()`
 retornando False.
 
-### Duas decisões de honestidade
+### Proteções e apagamento
 
 **Proteções de flash retornam `unknown`.** Secure Boot e flash encryption vivem
 em eFuses, e o MicroPython não expõe leitura de eFuse. Reportar o que o perfil
@@ -423,11 +423,11 @@ de build pretendia seria afirmar em tempo de execução algo não verificado —
 inaceitável num readout de segurança de carteira. Fica `unknown` até haver
 leitura real.
 
-**`wipe()` não apaga a flash nesta placa.** Em `/flash` e `/qspi`, que aqui são
-diretórios e não volumes, os arquivos são removidos. Sobrescrever a partição com
-bytes aleatórios exigiria desmontar a raiz de onde o próprio código roda.
-Apagamento seguro precisa acontecer no bootloader. Está marcado como **não
-implementado** no código, não silenciado.
+**`wipe()` apaga a partição de dados inteira.** Remover os arquivos deixaria o
+conteúdo na flash. `/flash` e `/qspi` são diretórios de uma única partição, e o
+código roda do firmware, não dela, então ela é apagada por completo antes de
+reiniciar. O primeiro bloco vai primeiro: se a energia cair no meio, a próxima
+partida cria um sistema de arquivos novo.
 
 ### Hashes
 

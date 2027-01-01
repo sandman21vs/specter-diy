@@ -435,6 +435,23 @@ def reboot():
         pyb.hard_reset()
 
 
+def erase_partition(partition, size=65536):
+    """
+    Erases a flash partition of the ESP32, from the start. The first block goes
+    first: without it the next boot makes a new file system, also when power is
+    lost before the end.
+    """
+    block_size = partition.ioctl(5, None)
+    blank = b"\xff" * size
+    piece = bytearray(size)
+    for i in range(0, partition.ioctl(4, None), size // block_size):
+        # most of it was never used, and reading is much faster than erasing
+        partition.readblocks(i, piece)
+        if piece != blank:
+            # writing also erases, faster than block by block
+            partition.writeblocks(i, blank)
+
+
 def wipe():
     """
     Blocks map in disco board
@@ -450,13 +467,9 @@ def wipe():
     except:
         pass
     if esp32:
-        # /flash e /qspi sao diretorios dentro do unico sistema de arquivos
-        # interno, nao volumes montados: ja foram apagados acima. Sobrescrever
-        # a particao inteira com bytes aleatorios exige desmontar a raiz de
-        # onde este codigo esta rodando, o que nao da para fazer de dentro.
-        #
-        # NAO IMPLEMENTADO. Apagamento seguro nesta placa precisa acontecer no
-        # bootloader, e ate la o wipe aqui e apenas remocao de arquivos.
+        # Removing a file leaves its content in the flash. The code runs from
+        # the firmware and not from this partition, so it can be erased whole.
+        erase_partition(pyb.Flash())
         reboot()
         return
 
