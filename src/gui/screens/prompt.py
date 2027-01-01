@@ -10,6 +10,8 @@ class Prompt(Screen):
                  confirm_text="Confirm", cancel_text="Cancel", note=None,
                  warning=None, confirm_callback=None, cancel_callback=None):
         super().__init__()
+        if warning:
+            title = lv.SYMBOL.WARNING + "  " + title
         self.title = add_label(title, scr=self, style="title")
         obj = self.title
         if note is not None:
@@ -23,9 +25,6 @@ class Prompt(Screen):
         self.page.set_scrollbar_mode(lv.SCROLLBAR_MODE.OFF)
         self.message = add_label(message, scr=self.page)
         self.page.align_to(obj, lv.ALIGN.OUT_BOTTOM_MID, 0, 0)
-        # Initialize an empty icon label. It will display nothing until a symbol is set.
-        self.icon = lv.label(self)
-        self.icon.set_text("")
 
         (self.cancel_button, self.confirm_button) = add_button_pair(
             cancel_text,
@@ -37,13 +36,13 @@ class Prompt(Screen):
 
         if warning:
             self.warning = add_label(warning, scr=self, style="warning")
-            # Display warning symbol in the icon label
-            self.icon.set_text(lv.SYMBOL.WARNING)
-
-            # Align warning text
-            y_pos = self.cancel_button.get_y() - 60 # above the buttons
-            x_pos = self.get_width() // 2 - self.warning.get_width() // 2 # in the center of the prompt
-            self.warning.set_pos(x_pos, y_pos)
-
-            # Align warning icon to the left of the title
-            self.icon.align_to(self.title, lv.ALIGN.LEFT_MID, 90, 0)
+            # LVGL 9 knows the size of a label only after the layout
+            self.update_layout()
+            # above the buttons, however many lines it takes
+            self.warning.set_y(
+                self.cancel_button.get_y() - self.warning.get_height() - 20
+            )
+            # the message scrolls, it must not run into the warning
+            self.warning.update_layout()
+            space = self.warning.get_y() - 10 - self.page.get_y()
+            self.page.set_height(min(self.page.get_height(), space))
