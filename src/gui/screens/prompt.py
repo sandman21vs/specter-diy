@@ -23,6 +23,10 @@ class Prompt(Screen):
         self.page.set_scrollbar_mode(lv.SCROLLBAR_MODE.OFF)
         self.message = add_label(message, scr=self.page)
         self.page.align_to(obj, lv.ALIGN.OUT_BOTTOM_MID, 0, 0)
+        # A long title or note moves the page down. It must not continue behind
+        # the buttons: the end of the message could not be scrolled into view.
+        self.update_layout()
+        self.page.set_height(max(100, min(600, 690 - self.page.get_y())))
         # Initialize an empty icon label. It will display nothing until a symbol is set.
         self.icon = lv.label(self)
         self.icon.set_text("")
