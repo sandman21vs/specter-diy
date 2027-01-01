@@ -2,6 +2,8 @@ from unittest import TestCase
 from keystore import FlashKeyStore, PinError
 import os
 import platform
+import keystore.flash as flash
+import asyncio
 
 TEST_DIR = "testdir"
 
@@ -22,6 +24,101 @@ class FlashKeyStoreTest(TestCase):
             pass
         FlashKeyStore.path = TEST_DIR
         return FlashKeyStore()
+
+    def get_open_keystore(self):
+        """Keystore with a PIN and a key loaded"""
+
+        async def name(*args, **kwargs):
+            return "test"
+
+        ks = self.get_keystore()
+        ks.show_loader = lambda *args, **kwargs: None
+        ks.get_input = name
+        init_keystore(ks)
+        ks._set_pin("1234")
+        ks.set_mnemonic("ability " * 11 + "acid", "")
+        return ks
+
+    def test_saving_keeps_the_passphrase(self):
+        """A key saved with a passphrase in use stays loaded with it"""
+        ks = self.get_open_keystore()
+        plain = ks.fingerprint
+        ks.set_mnemonic(password="secret")
+        loaded = ks.fingerprint
+        self.assertNotEqual(plain, loaded)
+        asyncio.run(ks.save_mnemonic())
+        self.assertEqual(ks.fingerprint, loaded)
+        # the file has the phrase without the passphrase, as the device says
+        asyncio.run(ks.load_mnemonic(ks.path + "/reckless.test"))
+        self.assertEqual(ks.fingerprint, plain)
+
+    def test_failed_delete_is_reported(self):
+        """Never says "deleted" for a key that is still there"""
+        ks = self.get_open_keystore()
+        asyncio.run(ks.save_mnemonic())
+        file = ks.path + "/reckless.test"
+
+        async def select():
+            return file
+
+        class BrokenOS:
+            def remove(self, name):
+                raise OSError(5)
+
+        ks.select_file = select
+        original = flash.os
+        flash.os = BrokenOS()
+        try:
+            with self.assertRaises(flash.KeyStoreError):
+                asyncio.run(ks.delete_mnemonic())
+        finally:
+            flash.os = original
+        self.assertTrue(platform.file_exists(file))
+        self.assertTrue(asyncio.run(ks.delete_mnemonic()))
+        self.assertFalse(platform.file_exists(file))
+
+    def interrupted_pin_change(self, method):
+        """Changes the PIN 1234 to 5678 and loses power in ks.<method>"""
+        ks = self.get_open_keystore()
+        asyncio.run(ks.save_mnemonic())
+
+        def power_cut(*args):
+            raise RuntimeError("power cut")
+
+        if method == "rename":
+
+            class BrokenOS:
+                rename = power_cut
+
+            original = flash.os
+            flash.os = BrokenOS()
+        else:
+            setattr(ks, method, power_cut)
+        try:
+            with self.assertRaises(RuntimeError):
+                ks._set_pin("5678")
+        finally:
+            if method == "rename":
+                flash.os = original
+        ks = FlashKeyStore()
+        ks.show_loader = lambda *args, **kwargs: None
+        init_keystore(ks)
+        return ks
+
+    def check_opens(self, ks, pin, wrong):
+        with self.assertRaises(PinError):
+            ks._unlock(wrong)
+        for _ in range(2):
+            ks._unlock(pin)
+            asyncio.run(ks.load_mnemonic(ks.path + "/reckless.test"))
+            self.assertEqual(ks.mnemonic, "ability " * 11 + "acid")
+            self.assertFalse(platform.file_exists(ks.path + "/enc_secret.new"))
+
+    def test_pin_change_interrupted_before_the_pin(self):
+        self.check_opens(self.interrupted_pin_change("save_state"), "1234", "5678")
+
+    def test_pin_change_interrupted_after_the_pin(self):
+        self.check_opens(self.interrupted_pin_change("rename"), "5678", "1234")
 
     def test_create_config(self):
         """Test initial config creation"""

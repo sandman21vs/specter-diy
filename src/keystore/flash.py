@@ -154,6 +154,18 @@ class FlashKeyStore(RAMKeyStore):
 
     def load_enc_secret(self):
         fpath = self.path + "/enc_secret"
+        if platform.file_exists(fpath + ".new"):
+            # power was lost while the PIN was being changed, see _set_pin()
+            try:
+                _, secret = self.load_aead(fpath + ".new", self.pin_secret)
+            except Exception:
+                # still the old PIN, and the old file goes with it
+                os.remove(fpath + ".new")
+            else:
+                os.rename(fpath + ".new", fpath)
+                platform.sync()
+                self.enc_secret = secret
+                return
         if platform.file_exists(fpath):
             _, secret = self.load_aead(fpath, self.pin_secret)
         else:
@@ -186,17 +198,21 @@ class FlashKeyStore(RAMKeyStore):
 
     def _set_pin(self, pin):
         """Saves hmac of the PIN code for verification later"""
+        pin_secret = tagged_hash("pin", self.secret + pin.encode())
+        if self.enc_secret is None:
+            self.enc_secret = get_random_bytes(32)
+        # The PIN and the encryption secret are two files. If power is lost
+        # between them, the saved keys must still open with the PIN that the
+        # device accepts: load_enc_secret() finds out which file belongs to it.
+        fpath = self.path + "/enc_secret"
+        self.save_aead(fpath + ".new", plaintext=self.enc_secret, key=pin_secret)
         # set up pin
         key = tagged_hash("pin", self.secret)
         self.pin = hmac.new(key=key, msg=pin, digestmod="sha256").digest()
-        self.pin_secret = tagged_hash("pin", self.secret + pin.encode())
+        self.pin_secret = pin_secret
         self.save_state()
-        # update encryption secret
-        if self.enc_secret is None:
-            self.enc_secret = get_random_bytes(32)
-        self.save_aead(
-            self.path + "/enc_secret", plaintext=self.enc_secret, key=self.pin_secret
-        )
+        os.rename(fpath + ".new", fpath)
+        platform.sync()
         # call unlock now
         self._unlock(pin)
 
@@ -238,6 +254,15 @@ class FlashKeyStore(RAMKeyStore):
         root = bip32.HDKey.from_seed(bip39.mnemonic_to_seed(self.mnemonic))
         return hexlify(root.child(0).fingerprint).decode()
 
+    def check_stored(self, fullpath):
+        """
+        Reads a key back after saving it. The loaded key stays as it is:
+        loading the file instead would drop the passphrase in use.
+        """
+        _, data = self.load_aead(fullpath, self.enc_secret)
+        if data.decode() != self.mnemonic:
+            raise KeyStoreError("The key was not stored correctly.")
+
     async def save_mnemonic(self):
         if self.is_locked:
             raise KeyStoreError("Keystore is locked")
@@ -262,8 +287,7 @@ class FlashKeyStore(RAMKeyStore):
 
         self.save_aead(fullpath, plaintext=self.mnemonic.encode(),
                        key=self.enc_secret)
-        # check it's ok
-        await self.load_mnemonic(fullpath)
+        self.check_stored(fullpath)
         # return the full file name incl. prefix if saved to SD card, just the name if on flash
         return filename
 
@@ -327,8 +351,7 @@ class FlashKeyStore(RAMKeyStore):
         except Exception as e:
             print(e)
             raise KeyStoreError("Failed to delete file '%s'" % file)
-        finally:
-            return True
+        return True
 
     async def get_input(
             self,
