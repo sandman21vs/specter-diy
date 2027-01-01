@@ -11,6 +11,11 @@ import secp256k1
 from gui.screens import Alert, PinScreen, Prompt, Menu, QRAlert
 from gui.screens.mnemonic import ExportMnemonicScreen
 from binascii import hexlify
+from errno import ENOENT
+import os
+
+SECRET_SIZE = 32
+
 
 class RAMKeyStore(KeyStore):
     """
@@ -131,11 +136,26 @@ class RAMKeyStore(KeyStore):
         """Try to load a secret from file,
         create new if doesn't exist"""
         try:
-            # try to load secret
             with open(path + "/secret", "rb") as f:
-                self.secret = f.read()
-        except:
-            self.secret = self.create_new_secret(path)
+                secret = f.read()
+        except OSError as e:
+            # Only a missing file means a new device. After any other error a
+            # new secret would replace the good one, and with it the PIN and
+            # the saved key would be lost.
+            if e.args[0] != ENOENT:
+                raise KeyStoreError(
+                    "Can't read the internal secret of the device.\n\n"
+                    "Nothing was changed. Restart the device to try again."
+                )
+            secret = self.create_new_secret(path)
+        # An empty or cut file would still work as a secret, a known one.
+        if len(secret) != SECRET_SIZE:
+            raise KeyStoreError(
+                "The internal secret of the device is damaged.\n\n"
+                "Nothing was changed. Restart the device to try again. If it "
+                "does not help, erase the device and load your recovery phrase."
+            )
+        self.secret = secret
 
     @property
     def userkey(self):
@@ -155,10 +175,14 @@ class RAMKeyStore(KeyStore):
     def create_new_secret(self, path):
         """Generate new secret and default PIN config"""
         # generate new and save
-        secret = get_random_bytes(32)
-        # save secret
-        with open(path + "/secret", "wb") as f:
+        secret = get_random_bytes(SECRET_SIZE)
+        # The file gets its name when it is complete, so a power cut can't
+        # leave an empty one behind.
+        with open(path + "/secret.new", "wb") as f:
             f.write(secret)
+        platform.sync()
+        os.rename(path + "/secret.new", path + "/secret")
+        platform.sync()
         self.secret = secret
         return secret
 

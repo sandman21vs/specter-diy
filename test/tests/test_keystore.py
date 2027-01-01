@@ -1,5 +1,7 @@
 from unittest import TestCase
 from keystore import FlashKeyStore, PinError
+from keystore.core import KeyStoreError
+import keystore.ram as ram
 import os
 import platform
 
@@ -107,3 +109,58 @@ class FlashKeyStoreTest(TestCase):
         files = [f[0] for f in os.ilistdir(TEST_DIR)]
         self.assertFalse("secret" in files)
         self.assertFalse("pin" in files)
+
+    def read(self, name):
+        with open(TEST_DIR + "/" + name, "rb") as f:
+            return f.read()
+
+    def test_damaged_secret(self):
+        """An empty or cut secret is refused and nothing is replaced"""
+        ks = self.get_keystore()
+        init_keystore(ks)
+        pin = self.read("pin")
+        for damaged in (b"", b"5" * 31, b"5" * 33):
+            with open(TEST_DIR + "/secret", "wb") as f:
+                f.write(damaged)
+            ks = FlashKeyStore()
+            with self.assertRaises(KeyStoreError):
+                init_keystore(ks)
+            self.assertTrue(ks.secret is None)
+            self.assertEqual(self.read("secret"), damaged)
+            self.assertEqual(self.read("pin"), pin)
+
+    def test_unreadable_secret(self):
+        """A read error is not a new device"""
+        ks = self.get_keystore()
+        init_keystore(ks)
+        secret, pin = self.read("secret"), self.read("pin")
+
+        def broken_open(name, *args):
+            if name.endswith("/secret"):
+                raise OSError(5)
+            return open(name, *args)
+
+        ram.open = broken_open
+        try:
+            ks = FlashKeyStore()
+            with self.assertRaises(KeyStoreError):
+                init_keystore(ks)
+        finally:
+            del ram.open
+        self.assertEqual(self.read("secret"), secret)
+        self.assertEqual(self.read("pin"), pin)
+        # the next start works again
+        ks = FlashKeyStore()
+        init_keystore(ks)
+        self.assertEqual(ks.secret, secret)
+
+    def test_interrupted_first_start(self):
+        """Power lost before the new secret was complete"""
+        ks = self.get_keystore()
+        platform.maybe_mkdir(TEST_DIR)
+        with open(TEST_DIR + "/secret.new", "wb") as f:
+            f.write(b"")
+        init_keystore(ks)
+        self.assertEqual(len(ks.secret), 32)
+        self.assertEqual(self.read("secret"), ks.secret)
+        self.assertFalse(platform.file_exists(TEST_DIR + "/secret.new"))
