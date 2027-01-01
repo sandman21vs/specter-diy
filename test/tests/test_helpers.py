@@ -1,4 +1,8 @@
 from unittest import TestCase
+from errors import BaseError
+from keystore.core import KeyStoreError
+from helpers import digital_to_mnemonic
+from .util import get_keystore
 from helpers import conv_time, consteq, aead_encrypt, aead_decrypt, format_btc
 
 class HelpersTest(TestCase):
@@ -80,3 +84,24 @@ class HelpersTest(TestCase):
             (-142, "-0.00000142"),
         ]:
             self.assertEqual(format_btc(sat), text)
+
+    def test_digital_to_mnemonic(self):
+        phrase = "ability " * 11 + "acid"
+        digits = b"0001" * 11 + b"0015"
+        self.assertEqual(digital_to_mnemonic(digits), phrase)
+        for bad in (
+            b"0001" * 11 + b"0016",  # checksum
+            b"0001" * 11 + b"2048",  # no such word
+            b"0001" * 11 + b"00x5",
+            b"0001" * 11 + b"-001",
+        ):
+            with self.assertRaises(BaseError):
+                digital_to_mnemonic(bad)
+
+    def test_invalid_mnemonic_changes_nothing(self):
+        """The phrase that is shown and saved has to match the keys in use"""
+        ks = get_keystore()
+        phrase, fingerprint = ks.mnemonic, ks.fingerprint
+        with self.assertRaises(KeyStoreError):
+            ks.set_mnemonic("ability " * 12)
+        self.assertEqual((ks.mnemonic, ks.fingerprint), (phrase, fingerprint))

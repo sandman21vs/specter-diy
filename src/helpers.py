@@ -7,6 +7,7 @@ import rng
 import platform
 from binascii import b2a_base64, a2b_base64
 from embit.liquid.networks import NETWORKS
+from errors import BaseError
 import utime
 
 AES_BLOCK = 16
@@ -279,3 +280,20 @@ def format_btc(sat):
     sign = "-" if sat < 0 else ""
     sat = abs(sat)
     return "%s%d.%08d" % (sign, sat // 100000000, sat % 100000000)
+
+
+def digital_to_mnemonic(digits):
+    """Converts a digital SeedQR, four digits per word, and checks the result"""
+    indexes = []
+    for i in range(0, len(digits), 4):
+        try:
+            index = int(digits[i:i + 4])
+        except ValueError:
+            index = -1
+        if not 0 <= index < len(bip39.WORDLIST):
+            raise BaseError("This is not a digital recovery phrase")
+        indexes.append(index)
+    mnemonic = " ".join([bip39.WORDLIST[i] for i in indexes])
+    if not bip39.mnemonic_is_valid(mnemonic):
+        raise BaseError("Wrong checksum of the digital recovery phrase")
+    return mnemonic

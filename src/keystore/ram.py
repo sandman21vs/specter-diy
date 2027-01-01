@@ -59,9 +59,11 @@ class RAMKeyStore(KeyStore):
             self.show_loader(title="Generating keys...")
         """Load mnemonic and password and create root key"""
         if mnemonic is not None:
-            self.mnemonic = mnemonic.strip()
-            if not bip39.mnemonic_is_valid(self.mnemonic):
+            mnemonic = mnemonic.strip()
+            # before the assignment: the phrase has to match the keys in use
+            if not bip39.mnemonic_is_valid(mnemonic):
                 raise KeyStoreError("Invalid mnemonic")
+            self.mnemonic = mnemonic
         seed = bip39.mnemonic_to_seed(self.mnemonic, password)
         self.root = bip32.HDKey.from_seed(seed)
         self.fingerprint = self.root.child(0).fingerprint
