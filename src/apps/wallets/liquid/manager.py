@@ -43,6 +43,8 @@ class LWalletManager(WalletManager):
     Networks = {k: v for k, v in NETWORKS.items() if v.get("blech32")}
     DEFAULT_SIGHASH = (SIGHASH.ALL | SIGHASH.RANGEPROOF)
     NET_SIGHASH = SIGHASH
+    # the asset is a part of the transaction too
+    OUTPUT_TX_FIELDS = WalletManager.OUTPUT_TX_FIELDS + (b"\xfc\x04pset\x02",)
 
 
     def __init__(self, path):
@@ -275,6 +277,7 @@ class LWalletManager(WalletManager):
 
         # compress = True flag will make sure large fields won't be loaded to RAM
         psbtv = self.PSBTViewClass.view(stream, compress=True)
+        self.check_psbt_fields(psbtv)
 
         signed_inputs = self.check_signed_inputs(psbtv)
 

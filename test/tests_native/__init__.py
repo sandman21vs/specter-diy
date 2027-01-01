@@ -1,4 +1,5 @@
 from .test_manifest_inventory import *
+from .test_shown_is_signed import *
 from .test_wallet_manager_parsing import *
 from .test_wallet_manager_sighash import *
 from .test_wallet_manager_sighash_e2e import *
