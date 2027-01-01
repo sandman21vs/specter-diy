@@ -158,6 +158,8 @@ class Rig:
         self.pins = []
         self.prompts = []
         self.shown = []
+        self.warned = 0  # times a card was announced as new
+        self.accept_new = []  # answers to that, yes when empty
         self.on_tap = None  # called with the tap number before each one
         self.taps = 0
         self.keystore = self.boot()
@@ -190,6 +192,9 @@ class Rig:
                 self.test.assertTrue(scr.get_word(pin[:2].encode()))
             return pin
         if isinstance(scr, Prompt):
+            if scr.title == "New smartcard":
+                self.warned += 1
+                return self.accept_new.pop(0) if self.accept_new else True
             return self.prompts.pop(0)
         return None
 
@@ -208,6 +213,11 @@ class Rig:
         ks = ks or self.keystore
         self.run(ks.init(self.show, lambda *a, **k: None))
         return ks
+
+    def swap(self, applet):
+        """Another card on the reader"""
+        self.applet = self.card.applet = applet
+        self.card.reset()
 
     def unlocks(self):
         return [c for c in self.applet.commands if c[0] == b"\x03\x01"]
@@ -270,16 +280,16 @@ class SmartcardKeystoreTest(unittest.TestCase):
         return ks
 
     def reboot(self, rig, pin=PIN):
-        """Restart, PIN, one tap. Returns the unlocked keystore."""
+        """Restart, tap, PIN, tap. Returns the unlocked keystore."""
         rig.card.reset()
         taps = rig.taps
         ks = rig.start(rig.boot())
-        self.assertEqual(rig.taps, taps, "a known card is not asked for before the PIN")
+        self.assertEqual(rig.taps, taps + 1, "the card comes before the PIN")
         self.assertTrue(ks.is_pin_set)
         self.assertTrue(ks.is_locked)
         rig.pins = [pin]
         rig.run(ks.unlock())
-        self.assertEqual(rig.taps, taps + 1)
+        self.assertEqual(rig.taps, taps + 2)
         return ks
 
     # ----- the switch -----
@@ -316,7 +326,7 @@ class SmartcardKeystoreTest(unittest.TestCase):
         self.assertIsNotNone(rig.applet.pin)
         self.assertFalse(ks.is_key_saved)
 
-    def test_one_tap_at_boot_and_none_to_load(self):
+    def test_two_taps_at_boot_and_none_to_load(self):
         rig = self.rig()
         ks = self.set_up_card(rig)
         ks.set_mnemonic(WORDS, "")
@@ -328,12 +338,12 @@ class SmartcardKeystoreTest(unittest.TestCase):
 
         rig.taps = 0
         ks = self.reboot(rig)
-        self.assertEqual(rig.taps, 1)
+        self.assertEqual(rig.taps, 2)
         self.assertFalse(ks.is_locked)
         self.assertTrue(ks.is_key_saved)
         self.assertIsNone(ks.mnemonic)
         rig.run(ks.load_mnemonic())
-        self.assertEqual(rig.taps, 1)  # the key came from what unlock read
+        self.assertEqual(rig.taps, 2)  # the key came from what unlock read
         self.assertEqual(ks.mnemonic, WORDS)
         self.assertEqual(rig.pins, [])  # the PIN was typed once
         # locking drops it, and the next unlock reads it again
@@ -342,33 +352,246 @@ class SmartcardKeystoreTest(unittest.TestCase):
         rig.pins = [PIN]
         rig.run(ks.unlock())
         rig.run(ks.load_mnemonic())
-        self.assertEqual(rig.taps, 2)
+        self.assertEqual(rig.taps, 3)
 
-    def test_words_at_boot_match_the_ones_of_the_first_tap(self):
+    def test_words_are_the_same_at_every_boot_with_a_card(self):
         rig = self.rig()
-        ks = self.set_up_card(rig)
-        word = ks.get_auth_word(b"12")
+        word = self.set_up_card(rig).get_auth_word(b"12")
         rig.card.reset()
         ks = rig.start(rig.boot())
-        self.assertFalse(ks._verified)
         self.assertEqual(ks.get_auth_word(b"12"), word)
-
-    def test_a_tampered_card_key_changes_the_words_and_opens_nothing(self):
-        rig = self.rig()
-        ks = self.set_up_card(rig)
-        word = ks.get_auth_word(b"12")
-        other = base.Applet(seed=b"another card")
-        with open(KeyStore.path + "_nfc", "wb") as f:
-            f.write(other(b"\x00\xa4\x04\x00\x06" + base.AID) and other(b"\xb0\xb2\x00\x00")[:-2])
-        rig.card.reset()
+        # and belong to that card
+        rig.swap(base.Applet(seed=b"another card"))
         ks = rig.start(rig.boot())
         self.assertNotEqual(ks.get_auth_word(b"12"), word)
+
+    # ----- more than one card -----
+
+    def two_cards(self, rig):
+        """Two cards, both unlocked on this device before"""
+        first = rig.applet
+        self.set_up_card(rig)
+        second = base.Applet(seed=b"another card")
+        rig.swap(second)
+        ks = rig.start(rig.boot())
+        rig.pins = ["777", "777"]
+        rig.run(ks.unlock())
+        self.assertEqual(rig.warned, 2)
+        return first, second
+
+    def test_known_cards_take_turns_without_a_warning(self):
+        rig = self.rig()
+        first, second = self.two_cards(rig)
+        for applet, pin in ((first, PIN), (second, "777"), (first, PIN)):
+            rig.swap(applet)
+            self.assertFalse(self.reboot(rig, pin).is_locked)
+        self.assertEqual(rig.warned, 2)
+
+    def test_a_new_card_is_announced_before_the_pin(self):
+        rig = self.rig()
+        self.set_up_card(rig)
+        fake = base.Applet(seed=b"fake")
+        fake.pin = rig.applet.pin
+        usual = rig.applet
+        rig.swap(fake)
+        rig.warned = 0
+        rig.accept_new = [False]
+
+        def on_tap(number):
+            if rig.warned:  # turned down: the usual card instead
+                rig.swap(usual)
+
+        rig.on_tap = on_tap
+        ks = rig.start(rig.boot())
+        self.assertEqual(rig.warned, 1)
+        notice = [s for s in rig.shown if s.title == "New smartcard"][-1]
+        self.assertIn("do not enter your PIN", notice.kwargs["warning"])
+        self.assertNotIn(b"\x03\x01", [c for c, _ in fake.commands])
         rig.pins = [PIN]
-        before = len(rig.applet.commands)
-        with self.assertRaises(KeyStoreError):
+        rig.run(ks.unlock())
+        self.assertFalse(ks.is_locked)
+        self.assertNotIn(b"\x03\x01", [c for c, _ in fake.commands])
+
+    def test_a_card_is_remembered_only_once_it_took_the_pin(self):
+        rig = self.rig()
+        self.set_up_card(rig)
+        other = base.Applet(seed=b"another card")
+        other.pin = b"not this one"
+        rig.swap(other)
+        ks = rig.start(rig.boot())
+        rig.pins = [PIN]
+        with self.assertRaises(PinError):
             rig.run(ks.unlock())
-        self.assertTrue(ks.is_locked)
-        self.assertEqual(len(rig.applet.commands), before)  # no PIN sent
+        rig.warned = 0
+        rig.card.reset()
+        rig.start(rig.boot())
+        self.assertEqual(rig.warned, 1)
+
+    def test_known_cards_file(self):
+        rig = self.rig()
+        ks = self.set_up_card(rig)
+        path = KeyStore.path + nfccard.KNOWN_FILE
+        pub = ks.applet.card_pubkey
+        with open(path, "rb") as f:
+            raw = f.read()
+        self.assertEqual(len(raw), nfccard.KNOWN_LEN)
+        self.assertNotIn(bytes(pub)[:16], raw)
+        # cut short or gone: the card is new again, nothing worse
+        for content in (raw[:7], b"", None):
+            if content is None:
+                os.remove(path)
+            else:
+                with open(path, "wb") as f:
+                    f.write(content)
+            rig.warned = 0
+            self.reboot(rig)
+            self.assertEqual(rig.warned, 1)
+        # no more than KNOWN_MAX, and the latest card is among them
+        with open(path, "wb") as f:
+            f.write(os.urandom(nfccard.KNOWN_LEN * nfccard.KNOWN_MAX))
+        self.reboot(rig)
+        self.assertEqual(os.path.getsize(path), nfccard.KNOWN_LEN * nfccard.KNOWN_MAX)
+        rig.warned = 0
+        self.reboot(rig)
+        self.assertEqual(rig.warned, 0)
+        # another secret, as after a wipe: the file means nothing any more
+        os.remove(os.path.join(KeyStore.path, "secret"))
+        rig.card.reset()
+        rig.start(rig.boot())
+        self.assertEqual(rig.warned, 1)
+
+    def test_use_a_different_card(self):
+        rig = self.rig()
+        first, second = self.two_cards(rig)
+        ks = self.reboot(rig, "777")
+        rig.warned = 0
+        taps = rig.taps
+        rig.on_tap = lambda number: rig.swap(first) if number == taps + 2 else None
+        rig.pins = ["777", PIN]
+        rig.run(ks.switch_card())
+        self.assertEqual(rig.taps, taps + 3)  # the old card, then twice the new
+        self.assertEqual(rig.warned, 0)
+        self.assertFalse(ks.is_locked)
+        self.assertEqual(ks._card_id(), ks._known_cards()[0])
+        # from here on it is the new card that counts
+        rig.swap(second)
+        with self.assertRaises(KeyStoreError):
+            rig.run(ks.delete_mnemonic())
+
+    def test_no_new_card_keeps_the_current_one(self):
+        rig = self.rig()
+        ks = self.set_up_card(rig)
+        ks.set_mnemonic(WORDS, "")
+        rig.prompts = [True]
+        rig.run(ks.save_mnemonic())
+        mine, taps = rig.card, rig.taps
+
+        def on_tap(number):
+            if number == taps + 2:
+                rig.chip.card = None
+                return "cancel"
+
+        rig.on_tap = on_tap
+        rig.pins = [PIN]
+        with self.assertRaises(nfccard.TapCancelled):
+            rig.run(ks.switch_card())
+        self.assertFalse(ks.is_locked)
+        self.assertTrue(ks.is_key_saved)
+        rig.chip.card = mine
+        rig.on_tap = None
+        rig.run(ks.delete_mnemonic())  # the PIN is not asked for again
+        self.assertEqual(rig.applet.stored, b"")
+
+    def test_switching_needs_the_pin_of_the_current_card(self):
+        rig = self.rig()
+        ks = self.set_up_card(rig)
+        pub = ks.applet.card_pubkey
+        rig.pins = ["9999"]
+        with self.assertRaises(PinError):
+            rig.run(ks.switch_card())
+        self.assertEqual(ks.applet.card_pubkey, pub)
+
+    def test_another_card_does_not_open_a_locked_device(self):
+        """A key may be loaded: its owner locked the device, not the thief"""
+        rig = self.rig()
+        first, second = self.two_cards(rig)
+        rig.swap(first)
+        ks = self.reboot(rig)
+        ks.set_mnemonic(WORDS, "")
+        ks.lock()
+        rig.swap(second)
+        sent = len(second.commands)
+        for _ in range(2):  # also not after the error, when setup runs again
+            rig.pins = ["777"]
+            with self.assertRaises(KeyStoreError) as raised:
+                rig.start(ks)
+                rig.run(ks.unlock())
+            self.assertIn("this session was started with", str(raised.exception))
+            self.assertTrue(ks.is_locked)
+        self.assertEqual(len(second.commands), sent)
+        rig.swap(first)
+        rig.pins = [PIN]
+        rig.run(ks.unlock())
+        self.assertFalse(ks.is_locked)
+
+    # ----- a card that is no good -----
+
+    def test_card_that_fails_inside_the_channel(self):
+        """As the card of issue #78: the channel opens, then only 6f00"""
+        rig = self.rig()
+        good = rig.applet
+        broken = base.Applet(seed=b"broken")
+        broken.fail = True
+        rig.swap(broken)
+        original = base.Applet.__call__
+
+        def call(applet, apdu):
+            if getattr(applet, "fail", False) and apdu[:2] == b"\xb0\xb6":
+                return b"\x6f\x00"
+            return original(applet, apdu)
+
+        base.Applet.__call__ = call
+        try:
+            with self.assertRaises(KeyStoreError) as raised:
+                rig.start()
+            self.assertIn("6f00", str(raised.exception))
+            # setup runs again: another card is fine
+            rig.swap(good)
+            ks = self.set_up_card(rig)
+            self.assertFalse(ks.is_locked)
+            # and so is none
+            rig.swap(broken)
+            ks = rig.boot()
+            with self.assertRaises(KeyStoreError):
+                rig.start(ks)
+            rig.chip.card = None
+            rig.on_tap = lambda number: "cancel"
+            with self.assertRaises(KeyStoreUnavailable):
+                rig.start(ks)
+        finally:
+            base.Applet.__call__ = original
+
+    def test_blocked_card_is_refused_before_the_pin(self):
+        rig = self.rig()
+        self.set_up_card(rig)
+        rig.applet.pin_left = 0
+        rig.card.reset()
+        before = len(rig.unlocks())
+        with self.assertRaises(KeyStoreError) as raised:
+            rig.start(rig.boot())
+        self.assertIn("blocked", str(raised.exception))
+        self.assertEqual(len(rig.unlocks()), before)
+
+    def test_last_wrong_pin_still_wipes(self):
+        rig = self.rig()
+        self.set_up_card(rig)
+        rig.applet.pin_left = 1
+        rig.card.reset()
+        ks = rig.start(rig.boot())
+        self.assertIn("1 of 10", rig.shown[-1].text)
+        rig.pins = ["9999"]
+        with self.assertRaises(nfccard.CriticalErrorWipeImmediately):
+            rig.run(ks.unlock())
 
     def test_wrong_pin(self):
         rig = self.rig()
@@ -472,7 +695,7 @@ class SmartcardKeystoreTest(unittest.TestCase):
 
         rig.run(both())
         self.assertTrue(ks._verified)
-        self.assertIn(nfccard.HINT_LOST, rig.shown[-1].hints)
+        self.assertIn(nfccard.HINT_LOST, rig.shown[0].hints)
 
     # ----- the wrong thing on the reader -----
 
@@ -487,15 +710,13 @@ class SmartcardKeystoreTest(unittest.TestCase):
         rig.pins = [PIN]
         with self.assertRaises(KeyStoreError) as raised:
             rig.run(ks.unlock())
-        self.assertIn("last used with", str(raised.exception))
+        self.assertIn("different smartcard", str(raised.exception))
         self.assertTrue(ks.is_locked)
         self.assertEqual(impostor.commands, [])  # it never saw the PIN
-        # Asked for again, it is taken as a new card: its key is learned
-        # first, and the words on the PIN screen are no longer the old ones.
-        rig.taps = 0
+        # Started again, any card may come, and the words are its own
+        rig.taps = rig.warned = 0
         rig.start(ks)
-        self.assertEqual(rig.taps, 1)
-        self.assertTrue(ks._verified)
+        self.assertEqual((rig.taps, rig.warned), (1, 1))
         rig.pins = [PIN]
         rig.run(ks.unlock())
         self.assertFalse(ks.is_locked)
@@ -534,8 +755,29 @@ class SmartcardKeystoreTest(unittest.TestCase):
     def test_without_the_card_at_boot_the_keystore_bows_out(self):
         rig = self.rig()
         self.set_up_card(rig)
+        rig.chip.card = None
+        rig.on_tap = lambda number: "cancel"
+        with self.assertRaises(KeyStoreUnavailable):
+            rig.start(rig.boot())
+        self.assertEqual(rig.shown[-1].kwargs["button_text"], nfccard.WITHOUT_CARD)
+
+    def test_way_back_from_the_pin_screen_until_the_first_unlock(self):
+        rig = self.rig()
+        first, second = self.two_cards(rig)
+        rig.swap(first)
+        ks = rig.start(rig.boot())
+        taps = rig.taps
+        rig.on_tap = lambda number: rig.swap(second) if number == taps + 1 else None
+        rig.pins = [None, "777"]  # not the usual words: back, another card
+        rig.run(ks.unlock())
+        self.assertFalse(ks.is_locked)
+        self.assertEqual(rig.taps, taps + 2)
+
+    def test_cancelling_the_second_tap_starts_over(self):
+        rig = self.rig()
+        self.set_up_card(rig)
         rig.card.reset()
-        ks = rig.start(rig.boot())  # a known card: straight to the PIN
+        ks = rig.start(rig.boot())
         rig.chip.card = None
         rig.on_tap = lambda number: "cancel"
         rig.pins = [PIN]

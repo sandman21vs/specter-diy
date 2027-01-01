@@ -195,16 +195,17 @@ Wire the reader as described in the next section. Then:
 
 1. **Device settings → Communication → NFC card reader → Use the smartcard
    over NFC**, and restart.
-2. The first time, the device asks for the card before the PIN screen, to
-   learn which card it is. Hold it against the reader until the screen moves
-   on.
-3. Type the PIN with the card away, then hold the card against the reader once
-   more.
+2. Hold the card against the reader until the screen moves on. The device now
+   knows which card it is. A card it has never unlocked before is announced as
+   new: go on only if you mean to use a new card.
+3. Check the words while you type the PIN, as always. The card can be put away
+   or stay on the reader. *Cancel* goes back to step 2.
+4. Hold the same card against the reader once more.
 
-From then on a start is the PIN and one tap. *Load key from smartcard* does
-not need the card again, and each change in *Smartcard storage* is one tap
-(two to save a key). The antenna is on only while a screen is asking for the
-card. Cancelling the first tap starts the device without the smartcard.
+Every start is like this: card, PIN, card. *Load key from smartcard* does not
+need the card again, and each change in *Smartcard storage* is one tap (two to
+save a key). The antenna is on only while a screen is asking for the card.
+**Continue without card** starts the device without the smartcard.
 
 What to know:
 
@@ -213,12 +214,16 @@ What to know:
   slips, the screen says so and waits for it again.
 - **A card with a key in the hat's slot wins.** NFC is used only when the slot
   is empty.
-- **The device remembers one card.** Its public key is kept in flash, so that
-  the PIN screen can show the anti-phishing words before the card is there.
-  The tap that follows proves the card owns that key, and a different card is
-  refused before it sees the PIN. To use another card, hold it again when
-  asked: it is then learned as a new card, with one extra tap and different
-  words.
+- **Any card works at any start,** as in a contact reader. The anti-phishing
+  words belong to the card, so the card is asked for before the PIN. The PIN
+  goes only to that same card: a different one on the second tap is refused.
+- **A new card is announced.** Someone could swap your card for a fake to get
+  your PIN. The device remembers the cards it has unlocked, so if it calls
+  your usual card new, do not enter the PIN. Wiping the device forgets them.
+  Someone who can change the firmware can get around this.
+- **While the device is running it stays with one card.** After a lock only the
+  same card unlocks it. To change, use *Smartcard storage → Use a different
+  card* or restart.
 - **The PIN stays in memory while the device is unlocked,** because the card
   locks itself every time it leaves the reader. Locking the device forgets it.
 - **A key saved as "Encrypt" only reads back on the device that saved it,**
