@@ -87,7 +87,18 @@ class NewMnemonicScreen(MnemonicScreen):
 
         def cb():
             wordcount = 24 if self.switch.has_state(lv.STATE.CHECKED) else 12
-            self.table.set_mnemonic(generator(wordcount))
+            try:
+                mnemonic = generator(wordcount)
+            except Exception as e:
+                # The words on the screen are still the old ones, and so is
+                # the switch.
+                if wordcount == 24:
+                    self.switch.remove_state(lv.STATE.CHECKED)
+                else:
+                    self.switch.add_state(lv.STATE.CHECKED)
+                self.instruction.set_text("Can't make new words: %s" % e)
+                return
+            self.table.set_mnemonic(mnemonic)
 
         self.switch.add_event_cb(lambda event: cb(), lv.EVENT.VALUE_CHANGED, None)
 
