@@ -28,7 +28,7 @@ from gui.screens.settings import HostSettings
 from gui.screens.mnemonic import MnemonicPrompt
 
 # small helper functions
-from helpers import gen_mnemonic, fix_mnemonic
+from helpers import gen_mnemonic, fix_mnemonic, digital_to_mnemonic
 import entropy
 from errors import BaseError
 from keystore.core import KeyStoreUnavailable
@@ -353,7 +353,7 @@ class Specter:
         data = stream.read()
         # digital mnemonic
         if len(data) >= 4*12 and len(data) <= 4*24 and len(data) % 12 == 0 and (b" " not in data):
-            mnemonic = " ".join([bip39.WORDLIST[int(data[4*i:4*i+4])] for i in range(len(data)//4)])
+            mnemonic = digital_to_mnemonic(data)
         # binary mnemonic
         elif len(data) >= 16 and len(data) <= 32:
             mnemonic = bip39.mnemonic_from_bytes(data)
@@ -776,7 +776,7 @@ class Specter:
         # digital mnemonic
         d = data.strip()
         if len(d) >= 4*12 and len(d) <= 4*24 and len(d) % 12 == 0 and (b" " not in d):
-            mnemonic = " ".join([bip39.WORDLIST[int(d[4*i:4*i+4])] for i in range(len(d)//4)])
+            mnemonic = digital_to_mnemonic(d)
             mnemonic_type = "digital"
         # binary mnemonic
         elif len(data) >= 16 and len(data) <= 32:
