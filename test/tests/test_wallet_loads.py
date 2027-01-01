@@ -103,3 +103,43 @@ class TestLoadWalletsIsolation(unittest.TestCase):
         # the corrupt folder was removed and reported
         self.assertFalse(platform.file_exists(mgr.path + "/0"))
         self.assertTrue(any("wallet 0" in m for m in log))
+
+    def test_other_errors_keep_the_wallet(self):
+        """Only a corrupt wallet is deleted, not one that can't be read now"""
+        ks, mgr = self._setup_two_wallets()
+        cls = mgr.WalletClass
+        original = cls.from_path
+        for error in (OSError(5), ValueError("unknown descriptor")):
+
+            def from_path(path, keystore):
+                if path.endswith("/1"):
+                    raise error
+                return original(path, keystore)
+
+            cls.from_path = from_path
+            try:
+                self.assertEqual(len(mgr.load_wallets()), 1)
+            finally:
+                cls.from_path = original
+            self.assertEqual(len(mgr.load_wallets()), 2)
+
+    def test_nothing_loads(self):
+        """The new default wallet does not replace one that did not load"""
+        ks, mgr = self._setup_two_wallets()
+        cls = mgr.WalletClass
+        original = cls.from_path
+        with open(mgr.path + "/0/descriptor", "rb") as f:
+            stored = f.read()
+
+        def from_path(path, keystore):
+            raise OSError(5)
+
+        cls.from_path = from_path
+        try:
+            mgr.init(ks, "main", lambda title=None: None, None)
+        finally:
+            cls.from_path = original
+        self.assertEqual(len(mgr.wallets), 1)
+        self.assertEqual(mgr.wallets[0].path, mgr.path + "/2")
+        with open(mgr.path + "/0/descriptor", "rb") as f:
+            self.assertEqual(f.read(), stored)

@@ -114,6 +114,10 @@ def aead_encrypt(key: bytes, adata: bytes = b"", plaintext: bytes = b"") -> byte
     return data + mac
 
 
+class InvalidHMAC(Exception):
+    """The data was changed, or it belongs to another key"""
+
+
 def aead_decrypt(ciphertext: bytes, key: bytes) -> tuple:
     """
     Verifies MAC and decrypts ciphertext with associated data.
@@ -127,7 +131,7 @@ def aead_decrypt(ciphertext: bytes, key: bytes) -> tuple:
     hmac_key = tagged_hash("hmac", key)
     # constant-time compare (L6) - do not replace with == / !=
     if not consteq(mac, hmac.new(hmac_key, ct, digestmod="sha256").digest()):
-        raise Exception("Invalid HMAC")
+        raise InvalidHMAC("Invalid HMAC")
     b = BytesIO(ct)
     l = compact.read_from(b)
     adata = b.read(l)
